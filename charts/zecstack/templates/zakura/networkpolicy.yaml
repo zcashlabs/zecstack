@@ -1,0 +1,46 @@
+{{- if eq .Values.mode "remote" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "zecstack.name" . }}-zakura
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "zecstack.zakuraSelector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    {{- if and .Values.walletPir.publisher.enabled .Values.walletPir.publisher.https.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pir-query
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 8443
+    {{- end }}
+    - from:
+        # A podSelector alone limits access to this namespace.
+        - podSelector:
+            matchLabels:
+              {{- include "zecstack.selector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ include "zecstack.rpcPort" . }}
+    {{- if .Values.monitoring.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "prometheus.server.matchLabels" .Subcharts.prometheus | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 9999
+        {{- if .Values.walletPir.publisher.enabled }}
+        - protocol: TCP
+          port: 9190
+        {{- end }}
+    {{- end }}
+  # Outbound peer connections and their return traffic remain allowed.
+{{- end }}

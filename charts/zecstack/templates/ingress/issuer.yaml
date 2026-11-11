@@ -1,0 +1,22 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "zecstack.name" . }}-{{ .Values.acme.environment }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  acme:
+    email: {{ required "Set acme.email to your certificate contact email" .Values.acme.email | quote }}
+    {{- if eq .Values.acme.environment "production" }}
+    server: https://acme-v02.api.letsencrypt.org/directory
+    {{- else }}
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    {{- end }}
+    privateKeySecretRef:
+      name: {{ include "zecstack.name" . }}-acme-{{ .Values.acme.environment }}
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+{{- end }}

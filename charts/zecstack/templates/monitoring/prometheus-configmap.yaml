@@ -1,0 +1,35 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Values.prometheus.server.configMapOverrideName }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 30s
+      evaluation_interval: 30s
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+      - job_name: ztreamer
+        static_configs:
+          - targets: ["{{ include "zecstack.name" . }}-metrics:9999"]
+    {{- if .Values.walletPir.query.enabled }}
+      - job_name: pir-query
+        static_configs:
+          - targets: ["{{ include "zecstack.name" . }}-pir-query-metrics:9191"]
+    {{- end }}
+    {{- if .Values.walletPir.publisher.enabled }}
+      - job_name: pir-publisher
+        static_configs:
+          - targets: ["{{ include "zecstack.name" . }}-pir-publisher-metrics:9190"]
+    {{- end }}
+    {{- if eq .Values.mode "remote" }}
+      - job_name: zakura
+        static_configs:
+          - targets: ["{{ include "zecstack.name" . }}-zakura-metrics:9999"]
+    {{- end }}
+{{- end }}

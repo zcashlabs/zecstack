@@ -1,0 +1,17 @@
+{{- if and .Values.walletPir.publisher.enabled .Values.walletPir.publisher.https.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" . }}-pir-publisher
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "zecstack.zakuraSelector" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 8443
+      targetPort: publications
+{{- end }}

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" . }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: h2c
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "zecstack.selector" . | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 9067
+      targetPort: grpc

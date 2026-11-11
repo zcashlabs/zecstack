@@ -1,0 +1,11 @@
+{{- if .Values.snapshot.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "zecstack.name" . }}-snapshot
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  restore_snapshot.py: |
+    {{- .Files.Get "files/restore_snapshot.py" | nindent 4 }}
+{{- end }}

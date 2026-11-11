@@ -1,0 +1,19 @@
+{{- if .Values.walletPir.publisher.enabled }}
+{{- if ne .Values.mode "remote" }}
+{{- fail "walletPir.publisher requires mode=remote" }}
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "zecstack.name" . }}-pir-publisher
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.walletPir.publisher.storage.className | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.walletPir.publisher.storage.size | quote }}
+{{- end }}

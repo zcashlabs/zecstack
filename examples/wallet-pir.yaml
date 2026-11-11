@@ -1,0 +1,152 @@
+# Mainnet, all five query products. Publisher bootstrap is separate.
+# Pin compatible images and review resource settings before installation.
+walletPir:
+  image:
+    ref: YOUR_REGISTRY/wallet-pir:154d64411bc0
+  publisher:
+    enabled: false
+    config:
+      management_listen: 127.0.0.1:18080
+      chain:
+        rpc_url: http://127.0.0.1:8231
+        rpc_cookie: /run/zakura-rpc/.cookie
+        poll_ms: 1000
+      enhance:
+        enabled: true
+        settings:
+          artifact_listen: 127.0.0.1:8084
+          listen: 127.0.0.1:8080
+          data_dir: /data/publisher/enhance
+          prevout_cache_outputs: 250000
+      status:
+        enabled: true
+        settings:
+          publisher:
+            state_dir: /data/publisher/status
+            salt_hex: '0101010101010101010101010101010101010101010101010101010101010101'
+            window_blocks: 4096
+            private_listen: 127.0.0.1:8480
+      transparent_history:
+        enabled: true
+        settings:
+          data_dir: /data/publisher/history/journal
+          publication_root: /data/publisher/history/publications
+          initial_publication: /data/publisher/history/bootstrap
+          recent_from: 3076108
+          range_profile: zcash-transparent-range-v2
+          recent_geometry: decoupled-2k-8k
+          archive_geometry: decoupled-32k-32k
+          listen: 127.0.0.1:8096
+          source_sha: 154d64411bc0a44aac366c708d5334434a8e2317
+          follow_journal: false
+      transaction_details:
+        enabled: true
+        settings:
+          root: /data/publisher/txid/root
+          journal: /data/publisher/txid/journal
+          status_listen: 127.0.0.1:8098
+          max_recent_records: null
+      receiver:
+        enabled: true
+        settings:
+          data_dir: /data/publisher/receiver
+          depth: 2
+          bind: 127.0.0.1:18380
+          batch_size: 64
+          concurrency: 8
+          near_since: null
+          near_poll_seconds: 60
+  query:
+    enabled: true
+    config:
+      enhance:
+        enabled: true
+        settings:
+          control_listen: 127.0.0.1:8096
+          data_dir: /data/query/enhance
+          matvec:
+            cuda_device: null
+            matvec_backend: cpu
+          role: combined
+          sealed_shards: 6
+          synchronization:
+            cache_limit_bytes: 8589934592
+            download_budget_bytes: 8589934592
+            publisher_origin: https://enhance-pir.valargroup.dev
+            shards:
+            - 0
+            - 1
+            trusted_ca: null
+      management_listen: 127.0.0.1:18081
+      public_listen: ${POD_IP}:8090
+      receiver:
+        enabled: true
+        settings:
+          activation_height: 3428143
+          genesis:
+          - 8
+          - 206
+          - 61
+          - 151
+          - 49
+          - 176
+          - 0
+          - 192
+          - 131
+          - 56
+          - 69
+          - 92
+          - 138
+          - 74
+          - 107
+          - 208
+          - 93
+          - 161
+          - 110
+          - 38
+          - 177
+          - 29
+          - 170
+          - 27
+          - 145
+          - 113
+          - 132
+          - 236
+          - 232
+          - 15
+          - 4
+          - 0
+          publisher: https://receiver-pir.valargroup.dev
+          retention_seconds: 600
+          state_dir: /data/query/receiver
+          table_memory_mib: 4096
+      status:
+        enabled: true
+        settings:
+          listen: 127.0.0.1:8481
+          network_hex: 08ce3d9731b000c08338455c8a4a6bd05da16e26b11daa1b917184ece80f0400
+          publisher: https://enhance-pir.valargroup.dev
+          role: combined
+          state_dir: /data/query/status
+      transaction_details:
+        enabled: true
+        settings:
+          cache_bytes: 21474836480
+          listen: 127.0.0.1:8095
+          publisher: https://enhance-pir.valargroup.dev
+          publisher_genesis: 00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08
+          publisher_network: main
+          role: combined
+          state_dir: /data/query/details
+      transparent_history:
+        enabled: true
+        settings:
+          build_slots: 1
+          cache_bytes: 51539607552
+          full_holdings: true
+          listen: 127.0.0.1:8093
+          publisher: https://enhance-pir.valargroup.dev
+          publisher_genesis: 00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08
+          publisher_network: main
+          query_slots: 1
+          shard_dir: /data/query/history

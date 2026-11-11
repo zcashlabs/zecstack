@@ -1,0 +1,21 @@
+{{- if eq .Values.mode "remote" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" . }}-zakura
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  {{- if .Values.walletPir.publisher.enabled }}
+  # Publish the node address during publisher preparation/failure. The RPC
+  # client checks the node itself; a failed sidecar must not remove its DNS.
+  publishNotReadyAddresses: true
+  {{- end }}
+  selector:
+    {{- include "zecstack.zakuraSelector" . | nindent 4 }}
+  ports:
+    - name: rpc
+      port: {{ include "zecstack.rpcPort" . }}
+      targetPort: rpc
+{{- end }}

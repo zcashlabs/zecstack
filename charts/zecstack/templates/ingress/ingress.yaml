@@ -1,0 +1,40 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "zecstack.name" . }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - {{ required "Set host to your public DNS name" .Values.host | quote }}
+      secretName: {{ include "zecstack.name" . }}-tls-{{ .Values.acme.environment }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          # Expose wallet RPCs only; Replicator shares the backend listener.
+          - path: /cash.z.wallet.sdk.rpc.CompactTxStreamer/
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "zecstack.name" . }}
+                port:
+                  name: grpc
+          {{- if .Values.walletPir.query.enabled }}
+          {{- range list "/enhance/v1/" "/status/v1/" "/transparent/v1/" "/receiver/v1/" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "zecstack.name" $ }}-pir-query
+                port:
+                  name: wallet
+          {{- end }}
+          {{- end }}
+{{- end }}

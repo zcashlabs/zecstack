@@ -1,0 +1,14 @@
+# Copy to my-values.yaml and replace these three deployment-specific values.
+image:
+  ref: registry.example.com/your-team/ztreamer:YOUR-IMMUTABLE-TAG
+host: lightwallet.example.com
+acme:
+  email: you@example.com
+  environment: staging
+storage:
+  className: local-path
+  size: 1Ti
+resources:
+  requests:
+    cpu: "4"
+    memory: 8Gi

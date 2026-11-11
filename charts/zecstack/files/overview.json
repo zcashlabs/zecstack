@@ -1,0 +1,453 @@
+{
+  "uid": "zecstack-overview",
+  "title": "Zecstack overview",
+  "schemaVersion": 39,
+  "version": 2,
+  "tags": [
+    "zecstack"
+  ],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Scrape health",
+      "type": "stat",
+      "description": "1 means the metrics endpoint is reachable. This is not a wallet RPC readiness check.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"ztreamer|zakura\"}",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Index height",
+      "type": "stat",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ztreamer_index_durable_block_height",
+          "legendFormat": "ztreamer"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Chain heights",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{__name__=~\"ztreamer_index_durable_block_height|zcash_chain_verified_block_height\",job=~\"ztreamer|zakura\"}",
+          "legendFormat": "{{job}} / {{__name__}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Zakura peers",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zcash_net_peers{job=~\"ztreamer|zakura\"}",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Index write time by stage",
+      "type": "timeseries",
+      "description": "Mean time per write stage over five minutes. Empty while no writes occur.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(ztreamer_index_write_seconds_sum[5m]) / rate(ztreamer_index_write_seconds_count[5m])",
+          "legendFormat": "{{stage}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Source throughput",
+      "type": "timeseries",
+      "description": "Historical source reads. Zero after import is normal.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(ztreamer_pipeline_source_bytes[5m])",
+          "legendFormat": "ztreamer"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "PIR product readiness",
+      "type": "timeseries",
+      "description": "1 means the upstream product readiness check passed. All enabled query products must be ready before the wallet Service routes traffic.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pir_product_ready",
+          "legendFormat": "{{role}} / {{product}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "PIR memory: total and anonymous",
+      "type": "timeseries",
+      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pir_cgroup_memory_bytes",
+          "legendFormat": "{{role}} total (includes cache)"
+        },
+        {
+          "refId": "B",
+          "expr": "pir_cgroup_anon_bytes",
+          "legendFormat": "{{role}} anonymous"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "PIR memory-limit kills",
+      "type": "timeseries",
+      "description": "OOM kills in the current container cgroup. This counter resets when Kubernetes replaces the container.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pir_cgroup_oom_kills_total",
+          "legendFormat": "{{role}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Host available memory",
+      "type": "timeseries",
+      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(pir_host_memory_available_bytes)",
+          "legendFormat": "available"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "PIR disk free space",
+      "type": "timeseries",
+      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(pir_disk_free_bytes)",
+          "legendFormat": "free"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Publisher backfill and chain height",
+      "type": "timeseries",
+      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pir_backfill_height",
+          "legendFormat": "{{product}} journal"
+        },
+        {
+          "refId": "B",
+          "expr": "pir_chain_height",
+          "legendFormat": "chain tip"
+        },
+        {
+          "refId": "C",
+          "expr": "pir_publication_height",
+          "legendFormat": "{{product}} published"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ],
+  "editable": false
+}

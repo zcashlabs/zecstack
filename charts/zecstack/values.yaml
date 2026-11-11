@@ -1,0 +1,189 @@
+# Required: an image built from ztreamer's Dockerfile; prefer an immutable digest.
+image:
+  ref: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Mainnet or Testnet. Never change networks on an existing data volume.
+network: Mainnet
+
+# direct: embedded Zakura; remote: separate Zakura StatefulSet.
+mode: direct
+remote:
+  # Required in remote mode: signed snapshot base URL or replication peer host:port.
+  replicateFrom: ""
+host: ""
+ingress:
+  # Disable for private access without public DNS or cert-manager.
+  enabled: true
+acme:
+  email: ""
+  # First verify issuance with staging, then switch to production.
+  environment: staging
+
+storage:
+  className: local-path
+  # Archive node + index, with growth headroom. Check actual disk capacity.
+  size: 1Ti
+
+# Starting requests, not measured minimums. Leave room for k3s and disk cache.
+resources:
+  requests:
+    cpu: "4"
+    memory: 8Gi
+
+# Used only in remote mode. This image must contain /usr/local/bin/zakurad.
+zakura:
+  image:
+    ref: ""
+    pullPolicy: IfNotPresent
+  storage:
+    className: local-path
+    size: 1Ti
+  resources:
+    requests:
+      cpu: "4"
+      memory: 8Gi
+
+# Optional archive restore for the embedded or separate Zakura node.
+# Existing node data is retained. Snapshot archives must be rooted at state/vN/<network>.
+snapshot:
+  enabled: false
+  # More than one connection requires aria2c in the selected snapshot image.
+  connections: 1
+  url: ""
+  sha256: ""
+  # Python 3.14 includes zstd support; no runtime package installation is needed.
+  image: python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b
+
+# Installs Prometheus and Grafana together. Services remain cluster-private.
+monitoring:
+  enabled: false
+
+# Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
+# The publisher shares Zakura's pod and authenticated loopback RPC. Query serving
+# runs independently and can use either your publisher or an upstream HTTPS origin.
+walletPir:
+  # Applies to the data filesystem; local-path PVC sizes are not hard quotas.
+  minimumFreeBytes: 32212254720
+  image:
+    ref: ""
+    pullPolicy: IfNotPresent
+  publisher:
+    enabled: false
+    # Requires /usr/local/bin/zecstack-bootstrap in the image. Seeds real blocks
+    # 0..1 only; the normal publisher then backfills the complete chain.
+    bootstrapGenesis: false
+    https:
+      enabled: true
+      # Empty: use the PIR image, which includes Caddy without file capabilities.
+      image: ""
+      # Empty: Helm creates and retains a private CA and server certificate.
+      # An existing Secret must contain ca.crt, tls.crt and tls.key.
+      existingSecret: ""
+    storage:
+      className: local-path
+      size: 250Gi
+    resources:
+      requests:
+        cpu: "2"
+        memory: 4Gi
+      limits:
+        cpu: "4"
+        memory: 8Gi
+    config: {}
+  query:
+    enabled: false
+    replicas: 1
+    useLocalPublisher: false
+    storage:
+      className: local-path
+      size: 250Gi
+    resources:
+      requests:
+        cpu: "2"
+        memory: 4Gi
+      limits:
+        cpu: "4"
+        memory: 10Gi
+    config: {}
+
+# Upstream chart settings. No operator or cluster-wide discovery is required.
+prometheus:
+  rbac:
+    create: false
+  serviceAccounts:
+    server:
+      create: false
+  alertmanager:
+    enabled: false
+  kube-state-metrics:
+    enabled: false
+  prometheus-node-exporter:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  server:
+    automountServiceAccountToken: false
+    configMapOverrideName: zecstack-prometheus
+    retention: 7d
+    retentionSize: 8GB
+    persistentVolume:
+      enabled: true
+      storageClass: local-path
+      size: 10Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+grafana:
+  rbac:
+    create: false
+  serviceAccount:
+    create: false
+  # The chart creates a random admin password in a Kubernetes Secret.
+  adminUser: admin
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 1Gi
+  deploymentStrategy:
+    type: Recreate
+  initChownData:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  grafana.ini:
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+    users:
+      allow_sign_up: false
+    auth.anonymous:
+      enabled: false
+  extraConfigmapMounts:
+    - name: zecstack-datasource
+      mountPath: /etc/grafana/provisioning/datasources
+      configMap: '{{ include "zecstack.name" . }}-datasource'
+      readOnly: true
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: zecstack
+          orgId: 1
+          folder: Zecstack
+          type: file
+          disableDeletion: true
+          editable: false
+          options:
+            path: /var/lib/grafana/dashboards/zecstack
+  dashboardsConfigMaps:
+    zecstack: '{{ include "zecstack.name" . }}-dashboard'

@@ -1,0 +1,13 @@
+# Overlay on your existing deployment values. Use a new release for the first test.
+mode: remote
+remote:
+  # A ztreamer signed snapshot base URL, NOT a Zakura database archive.
+  replicateFrom: https://snapshot.ztreamer.sh/mainnet
+zakura:
+  image:
+    ref: registry.example.com/your-team/zakura:YOUR-IMMUTABLE-TAG
+  storage:
+    size: 1Ti
+# In remote mode this volume holds only the ztreamer index.
+storage:
+  size: 100Gi

@@ -1,0 +1,28 @@
+# Local deployment state and credentials.
+/deployments/
+/.private/
+my-values*.yaml
+my-*-values.yaml
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
+
+# Generated files and downloaded chart dependencies.
+/build/
+/dist/
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Editor settings.
+.zed/
+.vscode/
+.idea/
+.DS_Store

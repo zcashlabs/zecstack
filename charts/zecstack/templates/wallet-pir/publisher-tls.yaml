@@ -1,0 +1,26 @@
+{{- if and .Values.walletPir.publisher.enabled .Values.walletPir.publisher.https.enabled (not .Values.walletPir.publisher.https.existingSecret) }}
+{{- $name := include "zecstack.publisherSecret" . }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  {{- if $existing }}
+  ca.crt: {{ index $existing.data "ca.crt" | quote }}
+  tls.crt: {{ index $existing.data "tls.crt" | quote }}
+  tls.key: {{ index $existing.data "tls.key" | quote }}
+  {{- else }}
+  {{- $host := printf "%s-pir-publisher" (include "zecstack.name" .) }}
+  {{- $ca := genCA (printf "%s-ca" $host) 3650 }}
+  {{- $cert := genSignedCert $host nil (list $host (printf "%s.%s.svc" $host .Release.Namespace) (printf "%s.%s.svc.cluster.local" $host .Release.Namespace)) 825 $ca }}
+  ca.crt: {{ $ca.Cert | b64enc | quote }}
+  tls.crt: {{ $cert.Cert | b64enc | quote }}
+  tls.key: {{ $cert.Key | b64enc | quote }}
+  {{- end }}
+{{- end }}

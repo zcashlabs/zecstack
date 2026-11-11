@@ -1,0 +1,519 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": [
+        "ref",
+        "pullPolicy"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "host": {
+      "type": "string"
+    },
+    "network": {
+      "enum": [
+        "Mainnet",
+        "Testnet"
+      ]
+    },
+    "acme": {
+      "type": "object",
+      "required": [
+        "email",
+        "environment"
+      ],
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "environment": {
+          "enum": [
+            "staging",
+            "production"
+          ]
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "className",
+        "size"
+      ],
+      "properties": {
+        "className": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "mode": {
+      "enum": [
+        "direct",
+        "remote"
+      ]
+    },
+    "remote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicateFrom"
+      ],
+      "properties": {
+        "replicateFrom": {
+          "type": "string"
+        }
+      }
+    },
+    "zakura": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "storage",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": [
+            "ref",
+            "pullPolicy"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "required": [
+            "className",
+            "size"
+          ],
+          "properties": {
+            "className": {
+              "type": "string"
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "url",
+        "sha256",
+        "image",
+        "connections"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "global": {
+      "type": "object"
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "prometheus": {
+      "type": "object"
+    },
+    "grafana": {
+      "type": "object"
+    },
+    "walletPir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "publisher",
+        "query"
+      ],
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": [
+            "ref",
+            "pullPolicy"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          }
+        },
+        "publisher": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "storage",
+            "resources",
+            "config"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "storage": {
+              "type": "object",
+              "required": [
+                "className",
+                "size"
+              ],
+              "properties": {
+                "className": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "resources": {
+              "type": "object"
+            },
+            "config": {
+              "type": "object"
+            },
+            "bootstrapGenesis": {
+              "type": "boolean"
+            },
+            "https": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "enabled",
+                "image",
+                "existingSecret"
+              ],
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "image": {
+                  "type": "string"
+                },
+                "existingSecret": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "storage",
+            "resources",
+            "config",
+            "replicas"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "storage": {
+              "type": "object",
+              "required": [
+                "className",
+                "size"
+              ],
+              "properties": {
+                "className": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "resources": {
+              "type": "object"
+            },
+            "config": {
+              "type": "object"
+            },
+            "replicas": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "useLocalPublisher": {
+              "type": "boolean"
+            }
+          }
+        },
+        "minimumFreeBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "remote"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "remote": {
+            "properties": {
+              "replicateFrom": {
+                "minLength": 1,
+                "pattern": "^(https?://[^\\s]+|[^\\s/:]+:[0-9]+)$"
+              }
+            }
+          },
+          "zakura": {
+            "properties": {
+              "image": {
+                "properties": {
+                  "ref": {
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "snapshot": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "snapshot": {
+            "properties": {
+              "url": {
+                "pattern": "^https://[^\\s]+$"
+              },
+              "sha256": {
+                "pattern": "^[a-fA-F0-9]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "publisher": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "image": {
+                "properties": {
+                  "ref": {
+                    "minLength": 1
+                  }
+                }
+              },
+              "publisher": {
+                "properties": {
+                  "config": {
+                    "required": [
+                      "management_listen"
+                    ],
+                    "properties": {
+                      "management_listen": {
+                        "const": "127.0.0.1:18080"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "mode": {
+            "const": "remote"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "query": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "image": {
+                "properties": {
+                  "ref": {
+                    "minLength": 1
+                  }
+                }
+              },
+              "query": {
+                "properties": {
+                  "config": {
+                    "required": [
+                      "management_listen",
+                      "public_listen"
+                    ],
+                    "properties": {
+                      "management_listen": {
+                        "const": "127.0.0.1:18081"
+                      },
+                      "public_listen": {
+                        "const": "${POD_IP}:8090"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

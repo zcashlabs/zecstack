@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "zecstack.name" . }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "zecstack.name" . }}-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "zecstack.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zecstack.selector" . | nindent 8 }}
+      annotations:
+        {{- if and .Values.snapshot.enabled (eq .Values.mode "direct") }}
+        checksum/snapshot-script: {{ .Files.Get "files/restore_snapshot.py" | sha256sum }}
+        {{- end }}
+        checksum/config: {{ include (print $.Template.BasePath "/ztreamer/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.snapshot.enabled (eq .Values.mode "direct") }}
+      {{- include "zecstack.snapshotInit" (dict "ctx" . "cache" "/data/zakura") | nindent 6 }}
+      {{- end }}
+      containers:
+        - name: ztreamer
+          image: {{ required "Set image.ref to your ztreamer container image" .Values.image.ref | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            {{- if eq .Values.mode "direct" }}
+            - --zakura-config
+            - /etc/zecstack/zakura.toml
+            {{- else }}
+            - --remote-rpc
+            - {{ printf "http://%s-zakura:%s" (include "zecstack.name" .) (include "zecstack.rpcPort" .) | quote }}
+            - --replicate-from
+            - {{ required "Set remote.replicateFrom to a signed snapshot URL or replication peer" .Values.remote.replicateFrom | quote }}
+            {{- end }}
+            - --index-dir
+            - /var/lib/ztreamer/index
+            - --grpc-listen
+            - 0.0.0.0:9067
+            - --metrics-listen
+            - 0.0.0.0:9999
+            - --log-format
+            - json
+          env:
+            - name: HOME
+              value: /var/lib/ztreamer
+          workingDir: /var/lib/ztreamer
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: grpc
+              containerPort: 9067
+            - name: metrics
+              containerPort: 9999
+          # The gRPC server starts after node sync and historical indexing.
+          # No startup/liveness deadline: initial sync can take days.
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/ztreamer
+            {{- if eq .Values.mode "direct" }}
+            - name: config
+              mountPath: /etc/zecstack
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- if and .Values.snapshot.enabled (eq .Values.mode "direct") }}
+        - name: snapshot-script
+          configMap:
+            name: {{ include "zecstack.name" . }}-snapshot
+        {{- end }}
+        {{- if eq .Values.mode "direct" }}
+        - name: config
+          configMap:
+            name: {{ include "zecstack.name" . }}
+        {{- end }}
+        - name: tmp
+          emptyDir: {}
+  # StatefulSet PVCs are retained by default when the release is removed.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.storage.className | quote }}
+        resources:
+          requests:
+            storage: {{ .Values.storage.size | quote }}

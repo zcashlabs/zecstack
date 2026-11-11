@@ -1,0 +1,31 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "zecstack.name" . }}-datasource
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  prometheus.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: zecstack-prometheus
+        type: prometheus
+        access: proxy
+        url: http://{{ include "prometheus.server.fullname" .Subcharts.prometheus }}:{{ .Values.prometheus.server.service.servicePort }}
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 30s
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "zecstack.name" . }}-dashboard
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  overview.json: |
+    {{- .Files.Get "files/overview.json" | nindent 4 }}
+{{- end }}

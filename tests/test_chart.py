@@ -1,0 +1,255 @@
+"""Render the chart and verify deployment contracts without a cluster."""
+from pathlib import Path
+import json
+import subprocess
+import tomllib
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def render(*overrides, defaults=False, release="zecstack", remote=False):
+    command = ["helm", "template", release, str(ROOT / "charts/zecstack"),
+               "--namespace", "zecstack"]
+    if not defaults:
+        command += ["-f", str(ROOT / "examples/single-node.yaml")]
+    if remote:
+        command += ["-f", str(ROOT / "examples/remote.yaml")]
+    for override in overrides:
+        command += ["--set", override]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+class ChartTests(unittest.TestCase):
+    def manifests(self, *overrides, release="zecstack", remote=False):
+        result = render(*overrides, release=release, remote=remote)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return list(yaml.safe_load_all(result.stdout))
+
+    def test_direct_mode_and_persistence(self):
+        docs = self.manifests()
+        self.assertCountEqual([d["kind"] for d in docs], [
+            "ConfigMap", "StatefulSet", "Service", "Service", "Ingress",
+            "Issuer", "Certificate"])
+        sts = next(d for d in docs if d["kind"] == "StatefulSet")
+        spec = sts["spec"]
+        self.assertEqual(spec["replicas"], 1)
+        pod = spec["template"]["spec"]
+        self.assertFalse(pod["automountServiceAccountToken"])
+        self.assertNotIn("initContainers", pod)
+        self.assertEqual(len(pod["containers"]), 1)
+        container = pod["containers"][0]
+        args = container["args"]
+        self.assertIn("--zakura-config", args)
+        self.assertNotIn("--remote-rpc", args)
+        self.assertNotIn("--replicate-from", args)
+        self.assertNotIn("livenessProbe", container)
+        self.assertNotIn("startupProbe", container)
+        self.assertEqual(container["readinessProbe"]["tcpSocket"]["port"], "grpc")
+        data = next(v for v in container["volumeMounts"] if v["name"] == "data")
+        index = args[args.index("--index-dir") + 1]
+        self.assertTrue(index.startswith(data["mountPath"] + "/"))
+        config = next(d for d in docs if d["kind"] == "ConfigMap")
+        toml = tomllib.loads(config["data"]["zakura.toml"])
+        self.assertTrue(toml["state"]["cache_dir"].startswith(data["mountPath"] + "/"))
+        self.assertTrue(toml["network"]["identity_dir"].startswith(data["mountPath"] + "/"))
+        self.assertEqual(toml["state"]["storage_mode"], "archive")
+        self.assertFalse(toml["state"]["ephemeral"])
+        self.assertNotIn("rpc", toml)
+        self.assertNotIn("tracing", toml)
+        self.assertNotIn("metrics", toml)
+        self.assertNotIn("persistentVolumeClaimRetentionPolicy", spec)
+        self.assertEqual(spec["volumeClaimTemplates"][0]["spec"]["accessModes"], ["ReadWriteOnce"])
+        headless = next(d for d in docs if d["kind"] == "Service" and d["spec"].get("clusterIP") == "None")
+        self.assertEqual(spec["serviceName"], headless["metadata"]["name"])
+
+    def test_tls_and_wallet_routing(self):
+        for environment in ("staging", "production"):
+            with self.subTest(environment=environment):
+                docs = self.manifests("acme.environment=" + environment)
+                ingress = next(d for d in docs if d["kind"] == "Ingress")
+                certificate = next(d for d in docs if d["kind"] == "Certificate")
+                issuer = next(d for d in docs if d["kind"] == "Issuer")
+                self.assertEqual(ingress["spec"]["ingressClassName"], "traefik")
+                self.assertEqual(ingress["spec"]["tls"][0]["secretName"], certificate["spec"]["secretName"])
+                self.assertTrue(certificate["spec"]["secretName"].endswith(environment))
+                self.assertEqual(certificate["spec"]["issuerRef"]["name"], issuer["metadata"]["name"])
+                acme = issuer["spec"]["acme"]
+                self.assertEqual("staging" in acme["server"], environment == "staging")
+                self.assertEqual(acme["solvers"][0]["http01"]["ingress"]["ingressClassName"], "traefik")
+                paths = ingress["spec"]["rules"][0]["http"]["paths"]
+                self.assertEqual(len(paths), 1)
+                self.assertEqual(paths[0]["path"], "/cash.z.wallet.sdk.rpc.CompactTxStreamer/")
+                service = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == paths[0]["backend"]["service"]["name"])
+                self.assertEqual(service["metadata"]["annotations"]["traefik.ingress.kubernetes.io/service.serversscheme"], "h2c")
+                self.assertEqual(service["spec"]["type"], "ClusterIP")
+                self.assertEqual([p["port"] for p in service["spec"]["ports"]], [9067])
+
+    def test_configuration_rollout_and_release_isolation(self):
+        main = self.manifests()
+        test = self.manifests("network=Testnet")
+        def checksum(docs):
+            sts = next(d for d in docs if d["kind"] == "StatefulSet")
+            return sts["spec"]["template"]["metadata"]["annotations"]["checksum/config"]
+        self.assertNotEqual(checksum(main), checksum(test))
+        other = self.manifests(release="second")
+        self.assertFalse({d["metadata"]["name"] for d in main} & {d["metadata"]["name"] for d in other})
+
+    def test_remote_node_wiring_and_storage(self):
+        for network, port in (("Mainnet", 8232), ("Testnet", 18232)):
+            with self.subTest(network=network):
+                docs = self.manifests("network=" + network, remote=True)
+                workloads = {d["metadata"]["name"]: d for d in docs if d["kind"] == "StatefulSet"}
+                self.assertEqual(len(workloads), 2)
+                streamer = workloads["zecstack-zecstack"]["spec"]
+                node = workloads["zecstack-zecstack-zakura"]["spec"]
+                self.assertNotEqual(streamer["selector"], node["selector"])
+                for spec in (streamer, node):
+                    self.assertEqual(spec["replicas"], 1)
+                    self.assertEqual(len(spec["template"]["spec"]["containers"]), 1)
+                    self.assertEqual(len(spec["volumeClaimTemplates"]), 1)
+                    self.assertNotIn("persistentVolumeClaimRetentionPolicy", spec)
+                client = streamer["template"]["spec"]["containers"][0]
+                args = client["args"]
+                self.assertNotIn("--zakura-config", args)
+                self.assertEqual(args[args.index("--remote-rpc") + 1], f"http://zecstack-zecstack-zakura:{port}")
+                self.assertEqual(args[args.index("--replicate-from") + 1], "https://snapshot.ztreamer.sh/mainnet")
+                self.assertNotIn("config", [v["name"] for v in client["volumeMounts"]])
+                server = node["template"]["spec"]["containers"][0]
+                self.assertEqual(server["command"], ["/usr/local/bin/zakurad"])
+                self.assertEqual(server["readinessProbe"]["httpGet"]["path"], "/ready")
+                self.assertNotIn("livenessProbe", server)
+                config = next(d for d in docs if d["kind"] == "ConfigMap")
+                toml = tomllib.loads(config["data"]["zakura.toml"])
+                self.assertEqual(toml["network"]["network"], network)
+                self.assertEqual(toml["rpc"]["listen_addr"], f"0.0.0.0:{port}")
+                self.assertFalse(toml["rpc"]["enable_cookie_auth"])
+                self.assertTrue(toml["health"]["enforce_on_test_networks"])
+                self.assertEqual(toml["state"]["storage_mode"], "archive")
+                mount = next(v["mountPath"] for v in server["volumeMounts"] if v["name"] == "data")
+                self.assertTrue(toml["state"]["cache_dir"].startswith(mount + "/"))
+                self.assertTrue(toml["network"]["identity_dir"].startswith(mount + "/"))
+                svc = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == node["serviceName"])
+                self.assertEqual(svc["spec"]["selector"], node["selector"]["matchLabels"])
+                self.assertEqual(svc["spec"]["clusterIP"], "None")
+                self.assertFalse(svc["spec"].get("publishNotReadyAddresses", False))
+                self.assertEqual(svc["spec"]["ports"], [{"name": "rpc", "port": port, "targetPort": "rpc"}])
+                policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy")
+                self.assertEqual(policy["podSelector"], node["selector"])
+                self.assertEqual(policy["policyTypes"], ["Ingress"])
+                self.assertEqual(policy["ingress"], [{
+                    "from": [{"podSelector": streamer["selector"]}],
+                    "ports": [{"protocol": "TCP", "port": port}],
+                }])
+
+    def test_remote_preserves_public_route(self):
+        direct = self.manifests()
+        remote = self.manifests(remote=True)
+        for kind in ("Ingress", "Issuer", "Certificate"):
+            self.assertEqual(next(d for d in direct if d["kind"] == kind),
+                             next(d for d in remote if d["kind"] == kind))
+        docs = self.manifests("remote.replicateFrom=peer.example.com:9067", remote=True)
+        self.assertTrue(docs)
+
+    def test_private_access_needs_no_public_dns_or_cert_manager(self):
+        for remote in (False, True):
+            docs = self.manifests("ingress.enabled=false", "host=", "acme.email=", remote=remote)
+            self.assertFalse({"Ingress", "Issuer", "Certificate"} & {d["kind"] for d in docs})
+            self.assertTrue(any(d["kind"] == "StatefulSet" for d in docs))
+            for service in (d for d in docs if d["kind"] == "Service"):
+                self.assertEqual(service["spec"].get("type", "ClusterIP"), "ClusterIP")
+
+    def test_remote_requires_image_and_source(self):
+        for setting in ("remote.replicateFrom=", "remote.replicateFrom=/tmp/archive.tar.zst",
+                        "remote.replicateFrom=ftp://invalid.example", "zakura.image.ref=",
+                        "mode=invalid"):
+            with self.subTest(setting=setting):
+                self.assertNotEqual(render(setting, remote=True).returncode, 0)
+        self.assertNotEqual(render("mode=remote").returncode, 0)
+
+    def test_snapshot_init_runs_only_with_the_node(self):
+        for remote in (False, True):
+            with self.subTest(remote=remote):
+                docs = self.manifests("snapshot.enabled=true", "snapshot.url=https://example.com/node.tar.zst",
+                                      "snapshot.sha256=" + "a" * 64, remote=remote)
+                pods = {d["metadata"]["name"]: d["spec"]["template"]["spec"]
+                        for d in docs if d["kind"] == "StatefulSet"}
+                node_name = "zecstack-zecstack-zakura" if remote else "zecstack-zecstack"
+                init = pods[node_name]["initContainers"][0]
+                env = {e["name"]: e["value"] for e in init["env"]}
+                self.assertEqual(env["CACHE_DIR"], "/data/state" if remote else "/data/zakura")
+                self.assertEqual(env["NETWORK"], "Mainnet")
+                self.assertNotIn("runAsUser", init["securityContext"])
+                self.assertTrue(pods[node_name]["securityContext"]["runAsNonRoot"])
+                self.assertEqual(init["volumeMounts"][0], {"name": "data", "mountPath": "/data"})
+                if remote:
+                    self.assertNotIn("initContainers", pods["zecstack-zecstack"])
+                script = next(d for d in docs if d["kind"] == "ConfigMap" and "restore_snapshot.py" in d["data"])
+                self.assertEqual(script["data"]["restore_snapshot.py"],
+                                 (ROOT / "charts/zecstack/files/restore_snapshot.py").read_text())
+
+    def test_snapshot_requires_https_and_checksum(self):
+        for setting in ("snapshot.url=http://example.com/snapshot.tar.zst", "snapshot.sha256=bad"):
+            self.assertNotEqual(render("snapshot.enabled=true", "snapshot.url=https://example.com/node.tar.zst",
+                                       "snapshot.sha256=" + "a" * 64, setting).returncode, 0)
+        self.assertNotEqual(render("snapshot.enabled=true").returncode, 0)
+        for connections in (0, 17):
+            self.assertNotEqual(render(f"snapshot.connections={connections}").returncode, 0)
+
+    def test_bad_or_missing_settings_fail(self):
+        self.assertNotEqual(render(defaults=True).returncode, 0)
+        for setting in ("image.ref=", "host=", "acme.email=", "network=Typo",
+                        "acme.environment=prod", "remoteMode=true"):
+            with self.subTest(setting=setting):
+                self.assertNotEqual(render(setting).returncode, 0)
+
+    def test_monitoring_scrapes_both_modes_and_provisions_grafana(self):
+        for remote in (False, True):
+            with self.subTest(remote=remote):
+                docs = self.manifests("monitoring.enabled=true", "ingress.enabled=false",
+                                      release="second", remote=remote)
+                configs = {d["metadata"]["name"]: d["data"] for d in docs
+                           if d["kind"] == "ConfigMap"}
+                scrape = yaml.safe_load(configs["second-zecstack-prometheus"]["prometheus.yml"])
+                jobs = {j["job_name"]: j for j in scrape["scrape_configs"]}
+                self.assertEqual(set(jobs), {"prometheus", "ztreamer", "zakura"} if remote
+                                 else {"prometheus", "ztreamer"})
+                services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
+                for job in ("ztreamer", "zakura") if remote else ("ztreamer",):
+                    target = jobs[job]["static_configs"][0]["targets"][0]
+                    name, port = target.split(":")
+                    service = services[name]["spec"]
+                    self.assertTrue(service["publishNotReadyAddresses"])
+                    self.assertEqual(service["ports"][0]["port"], int(port))
+                datasource = yaml.safe_load(configs["second-zecstack-datasource"]["prometheus.yaml"])
+                ds = datasource["datasources"][0]
+                self.assertEqual(ds["url"], "http://second-prometheus-server:80")
+                dashboard = json.loads(configs["second-zecstack-dashboard"]["overview.json"])
+                self.assertTrue(dashboard["panels"])
+                self.assertTrue(all(p["datasource"]["uid"] == ds["uid"] for p in dashboard["panels"]))
+                self.assertFalse(any(d["kind"] in ("Ingress", "ClusterRole", "ClusterRoleBinding") for d in docs))
+                self.assertTrue(all(s["spec"].get("type", "ClusterIP") == "ClusterIP" for s in services.values()))
+                if remote:
+                    toml = tomllib.loads(configs["second-zecstack-zakura"]["zakura.toml"])
+                    self.assertEqual(toml["metrics"]["endpoint_addr"], "0.0.0.0:9999")
+                    policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy")
+                    rule = policy["ingress"][1]
+                    self.assertEqual(rule["ports"], [{"protocol": "TCP", "port": 9999}])
+                    prometheus = next(d for d in docs if d["kind"] == "Deployment"
+                                      and d["metadata"]["name"] == "second-prometheus-server")
+                    labels = prometheus["spec"]["template"]["metadata"]["labels"]
+                    selector = rule["from"][0]["podSelector"]["matchLabels"]
+                    self.assertTrue(selector.items() <= labels.items())
+
+    def test_monitoring_uses_overridden_prometheus_service_name(self):
+        docs = self.manifests("monitoring.enabled=true", "prometheus.server.fullnameOverride=custom-prometheus")
+        config = next(d for d in docs if d["kind"] == "ConfigMap"
+                      and d["metadata"]["name"].endswith("-datasource"))
+        self.assertEqual(yaml.safe_load(config["data"]["prometheus.yaml"])["datasources"][0]["url"],
+                         "http://custom-prometheus:80")
+
+
+if __name__ == "__main__":
+    unittest.main()

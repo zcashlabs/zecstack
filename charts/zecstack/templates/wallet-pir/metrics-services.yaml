@@ -1,0 +1,23 @@
+{{- if .Values.monitoring.enabled }}
+{{- range $role := list "publisher" "query" }}
+{{- if (index $.Values.walletPir $role).enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" $ }}-pir-{{ $role }}-metrics
+  labels:
+    {{- include "zecstack.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: {{ if eq $role "publisher" }}zakura{{ else }}pir-query{{ end }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    - name: metrics
+      port: {{ if eq $role "publisher" }}9190{{ else }}9191{{ end }}
+      targetPort: {{ if eq $role "publisher" }}pir-metrics{{ else }}metrics{{ end }}
+{{- end }}
+{{- end }}
+{{- end }}

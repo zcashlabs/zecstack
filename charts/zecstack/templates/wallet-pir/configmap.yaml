@@ -1,0 +1,50 @@
+{{- if or .Values.walletPir.publisher.enabled .Values.walletPir.query.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "zecstack.name" . }}-pir
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  launch.py: |
+    {{- .Files.Get "files/pir-launch.py" | nindent 4 }}
+  pir_metrics.py: |
+    {{- .Files.Get "files/pir_metrics.py" | nindent 4 }}
+  publisher.json: |
+    {{- .Values.walletPir.publisher.config | toPrettyJson | nindent 4 }}
+  query.json: |
+    {{- include "zecstack.queryConfig" . | nindent 4 }}
+  Caddyfile: |
+    {
+      admin off
+      auto_https off
+    }
+    :8443 {
+      tls /etc/pir-tls/tls.crt /etc/pir-tls/tls.key
+      @discovery {
+        path /.well-known/pir-service-discovery
+        method GET
+      }
+      handle @discovery {
+        reverse_proxy 127.0.0.1:18080
+      }
+      handle /provider/enhance/v1/* {
+        reverse_proxy 127.0.0.1:8084
+      }
+      handle /provider/status/v1/* {
+        reverse_proxy 127.0.0.1:8480
+      }
+      handle /provider/v1/* {
+        reverse_proxy 127.0.0.1:8096
+      }
+      handle /provider/txid/v1/* {
+        reverse_proxy 127.0.0.1:8098
+      }
+      handle /provider/receiver/v1/* {
+        reverse_proxy 127.0.0.1:18380
+      }
+      handle {
+        respond 404
+      }
+    }
+{{- end }}
