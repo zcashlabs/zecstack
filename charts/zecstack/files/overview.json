@@ -351,8 +351,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(pir_host_memory_available_bytes)",
-          "legendFormat": "available"
+          "expr": "min by (role) (pir_host_memory_available_bytes)",
+          "legendFormat": "{{role}} node"
         }
       ],
       "fieldConfig": {
@@ -386,8 +386,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(pir_disk_free_bytes)",
-          "legendFormat": "free"
+          "expr": "min by (role) (pir_disk_free_bytes)",
+          "legendFormat": "{{role}} volume"
         }
       ],
       "fieldConfig": {

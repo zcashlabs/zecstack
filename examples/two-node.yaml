@@ -1,0 +1,31 @@
+# Overlay for one cluster with two nodes. Use with remote.yaml and wallet-pir.yaml.
+# Label the nodes first:
+#   kubectl label node BACKEND-NODE zecstack-role=backend
+#   kubectl label node QUERY-NODE zecstack-role=query
+# Point `host` DNS at the backend node and `walletPir.query.host` at the query node.
+# Run the ingress controller on each node with externalTrafficPolicy: Local.
+host: wallet.example.com
+placement:
+  nodeSelector:
+    zecstack-role: backend
+zakura:
+  placement:
+    nodeSelector:
+      zecstack-role: backend
+walletPir:
+  publisher:
+    enabled: true
+  query:
+    enabled: true
+    useLocalPublisher: true
+    host: pir.example.com
+    placement:
+      nodeSelector:
+        zecstack-role: query
+prometheus:
+  server:
+    nodeSelector:
+      zecstack-role: backend
+grafana:
+  nodeSelector:
+    zecstack-role: backend

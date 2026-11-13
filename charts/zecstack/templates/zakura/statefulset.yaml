@@ -29,6 +29,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 300
+      {{- include "zecstack.placement" .Values.zakura.placement | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -151,12 +152,7 @@ spec:
             capabilities:
               drop: [ALL]
           resources:
-            requests:
-              cpu: 25m
-              memory: 32Mi
-            limits:
-              cpu: "1"
-              memory: 128Mi
+            {{- toYaml .Values.walletPir.publisher.https.resources | nindent 12 }}
           ports:
             - name: publications
               containerPort: 8443

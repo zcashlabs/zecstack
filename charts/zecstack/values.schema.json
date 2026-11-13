@@ -147,6 +147,32 @@
         },
         "resources": {
           "type": "object"
+        },
+        "placement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodeSelector",
+            "affinity",
+            "tolerations"
+          ],
+          "properties": {
+            "nodeSelector": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "affinity": {
+              "type": "object"
+            },
+            "tolerations": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },
@@ -297,6 +323,9 @@
                 },
                 "existingSecret": {
                   "type": "string"
+                },
+                "resources": {
+                  "type": "object"
                 }
               }
             }
@@ -329,6 +358,10 @@
                 "size": {
                   "type": "string",
                   "minLength": 1
+                },
+                "claimPrefix": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([a-z0-9-]{0,14}[a-z0-9])?$"
                 }
               }
             },
@@ -345,12 +378,74 @@
             },
             "useLocalPublisher": {
               "type": "boolean"
+            },
+            "placement": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "nodeSelector",
+                "affinity",
+                "tolerations"
+              ],
+              "properties": {
+                "nodeSelector": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "affinity": {
+                  "type": "object"
+                },
+                "tolerations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "host": {
+              "type": "string",
+              "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)?$"
+            },
+            "readiness": {
+              "enum": [
+                "all",
+                "any"
+              ]
             }
           }
         },
         "minimumFreeBytes": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeSelector",
+        "affinity",
+        "tolerations"
+      ],
+      "properties": {
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         }
       }
     }

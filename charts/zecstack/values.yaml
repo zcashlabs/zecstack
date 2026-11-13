@@ -17,6 +17,7 @@ ingress:
   # Disable for private access without public DNS or cert-manager.
   enabled: true
 acme:
+  # Optional ACME account contact. Let's Encrypt does not require it.
   email: ""
   # First verify issuance with staging, then switch to production.
   environment: staging
@@ -31,6 +32,11 @@ resources:
   requests:
     cpu: "4"
     memory: 8Gi
+# ztreamer pod placement, e.g. nodeSelector: {zecstack-role: backend}.
+placement:
+  nodeSelector: {}
+  affinity: {}
+  tolerations: []
 
 # Used only in remote mode. This image must contain /usr/local/bin/zakurad.
 zakura:
@@ -44,6 +50,11 @@ zakura:
     requests:
       cpu: "4"
       memory: 8Gi
+  # Zakura pod placement. The PIR publisher runs in this pod.
+  placement:
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
 
 # Optional archive restore for the embedded or separate Zakura node.
 # Existing node data is retained. Snapshot archives must be rooted at state/vN/<network>.
@@ -81,6 +92,15 @@ walletPir:
       # Empty: Helm creates and retains a private CA and server certificate.
       # An existing Secret must contain ca.crt, tls.crt and tls.key.
       existingSecret: ""
+      # Kernel TCP buffers count against this limit. Remote query nodes with a
+      # long round trip need more than a local query pod.
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: "1"
+          memory: 128Mi
     storage:
       className: local-path
       size: 250Gi
@@ -95,10 +115,25 @@ walletPir:
   query:
     enabled: false
     replicas: 1
+    # true: use the publisher of this release, on any node of the cluster.
     useLocalPublisher: false
+    # Pod readiness. all: every enabled product is ready. any: at least one is.
+    # With "any", an unready product returns 503 and the others keep serving.
+    readiness: all
+    # Optional public host for PIR routes. Empty: serve PIR routes on `host`.
+    # Point this DNS name at the node that runs the query pod.
+    host: ""
     storage:
       className: local-path
       size: 250Gi
+      # PVC name prefix. A new prefix creates a new empty volume; local-path
+      # volumes stay on their node. Delete the StatefulSet before you change it.
+      claimPrefix: data
+    # Query pod placement, e.g. nodeSelector: {zecstack-role: query}.
+    placement:
+      nodeSelector: {}
+      affinity: {}
+      tolerations: []
     resources:
       requests:
         cpu: "2"

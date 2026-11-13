@@ -7,7 +7,9 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 spec:
   acme:
-    email: {{ required "Set acme.email to your certificate contact email" .Values.acme.email | quote }}
+    {{- with .Values.acme.email }}
+    email: {{ . | quote }}
+    {{- end }}
     {{- if eq .Values.acme.environment "production" }}
     server: https://acme-v02.api.letsencrypt.org/directory
     {{- else }}

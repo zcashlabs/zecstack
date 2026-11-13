@@ -1,8 +1,11 @@
 {{- if .Values.ingress.enabled }}
+{{- $name := include "zecstack.name" . }}
+{{- $pir := .Values.walletPir.query.enabled }}
+{{- $pirHost := .Values.walletPir.query.host }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "zecstack.name" . }}
+  name: {{ $name }}
   labels:
     {{- include "zecstack.labels" . | nindent 4 }}
   annotations:
@@ -13,7 +16,7 @@ spec:
   tls:
     - hosts:
         - {{ required "Set host to your public DNS name" .Values.host | quote }}
-      secretName: {{ include "zecstack.name" . }}-tls-{{ .Values.acme.environment }}
+      secretName: {{ $name }}-tls-{{ .Values.acme.environment }}
   rules:
     - host: {{ .Values.host | quote }}
       http:
@@ -23,18 +26,35 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "zecstack.name" . }}
+                name: {{ $name }}
                 port:
                   name: grpc
-          {{- if .Values.walletPir.query.enabled }}
-          {{- range list "/enhance/v1/" "/status/v1/" "/transparent/v1/" "/receiver/v1/" }}
-          - path: {{ . }}
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "zecstack.name" $ }}-pir-query
-                port:
-                  name: wallet
+          {{- if and $pir (not $pirHost) }}
+          {{- include "zecstack.pirPaths" . | nindent 10 }}
           {{- end }}
-          {{- end }}
+{{- if and $pir $pirHost }}
+---
+# Separate PIR host. Point its DNS at the node that runs the query pod.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-pir
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - {{ $pirHost | quote }}
+      secretName: {{ $name }}-pir-tls-{{ .Values.acme.environment }}
+  rules:
+    - host: {{ $pirHost | quote }}
+      http:
+        paths:
+          {{- include "zecstack.pirPaths" . | nindent 10 }}
 {{- end }}
+{{- end }}
+

@@ -87,6 +87,14 @@ class ChartTests(unittest.TestCase):
                 self.assertEqual(service["spec"]["type"], "ClusterIP")
                 self.assertEqual([p["port"] for p in service["spec"]["ports"]], [9067])
 
+    def test_acme_contact_email_is_optional(self):
+        docs = self.manifests("acme.email=")
+        issuer = next(d for d in docs if d["kind"] == "Issuer")
+        self.assertNotIn("email", issuer["spec"]["acme"])
+        docs = self.manifests("acme.email=ops@example.com")
+        issuer = next(d for d in docs if d["kind"] == "Issuer")
+        self.assertEqual(issuer["spec"]["acme"]["email"], "ops@example.com")
+
     def test_configuration_rollout_and_release_isolation(self):
         main = self.manifests()
         test = self.manifests("network=Testnet")
@@ -200,7 +208,7 @@ class ChartTests(unittest.TestCase):
 
     def test_bad_or_missing_settings_fail(self):
         self.assertNotEqual(render(defaults=True).returncode, 0)
-        for setting in ("image.ref=", "host=", "acme.email=", "network=Typo",
+        for setting in ("image.ref=", "host=", "network=Typo",
                         "acme.environment=prod", "remoteMode=true"):
             with self.subTest(setting=setting):
                 self.assertNotEqual(render(setting).returncode, 0)
@@ -229,6 +237,11 @@ class ChartTests(unittest.TestCase):
                 dashboard = json.loads(configs["second-zecstack-dashboard"]["overview.json"])
                 self.assertTrue(dashboard["panels"])
                 self.assertTrue(all(p["datasource"]["uid"] == ds["uid"] for p in dashboard["panels"]))
+                host = [t["expr"] for p in dashboard["panels"] for t in p.get("targets", [])
+                        if "pir_host_memory" in t["expr"] or "pir_disk_free" in t["expr"]]
+                # Publisher and query can run on different nodes: one series per role.
+                self.assertTrue(host)
+                self.assertTrue(all("by (role)" in e for e in host), host)
                 self.assertFalse(any(d["kind"] in ("Ingress", "ClusterRole", "ClusterRoleBinding") for d in docs))
                 self.assertTrue(all(s["spec"].get("type", "ClusterIP") == "ClusterIP" for s in services.values()))
                 if remote:
