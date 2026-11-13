@@ -25,6 +25,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 300
+      {{- include "zecstack.placement" .Values.walletPir.query.placement | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -69,17 +70,26 @@ spec:
             - name: metrics
               containerPort: 9191
             {{- end }}
-          # All enabled products must have usable data before routing wallets.
+          # all: route wallets only when every enabled product is ready.
+          # any: route when one product is ready. Each product still refuses
+          # its own requests (503) while its data or authority is not fresh.
           readinessProbe:
             exec:
+              {{- if eq .Values.walletPir.query.readiness "any" }}
+              command:
+                - python3
+                - -c
+                - "import json,sys,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:18081/health', timeout=4)); sys.exit(0 if any(p.get('ready') is True for p in d['products'].values()) else 1)"
+              {{- else }}
               command: [curl, --fail, --silent, --max-time, "4", http://127.0.0.1:18081/ready]
+              {{- end }}
             periodSeconds: 15
             timeoutSeconds: 5
           # Bootstrap can be long. Do not restart a healthy downloading process.
           resources:
             {{- toYaml .Values.walletPir.query.resources | nindent 12 }}
           volumeMounts:
-            - name: data
+            - name: {{ .Values.walletPir.query.storage.claimPrefix }}
               mountPath: /data
             - name: config
               mountPath: /etc/pir
@@ -105,9 +115,11 @@ spec:
               - key: ca.crt
                 path: ca.crt
         {{- end }}
+  # Changing claimPrefix creates a new empty volume. Delete the StatefulSet
+  # first; its claim templates are immutable. The old PVC is retained.
   volumeClaimTemplates:
     - metadata:
-        name: data
+        name: {{ .Values.walletPir.query.storage.claimPrefix }}
       spec:
         accessModes: [ReadWriteOnce]
         storageClassName: {{ .Values.walletPir.query.storage.className | quote }}

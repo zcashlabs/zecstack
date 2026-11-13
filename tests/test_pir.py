@@ -116,6 +116,7 @@ class PirTests(unittest.TestCase):
         pod = node['spec']['template']['spec']
         containers = {c['name']: c for c in pod['containers']}
         self.assertEqual(set(containers), {'zakura', 'pir-publisher', 'pir-https'})
+        self.assertEqual(containers['pir-https']['resources']['limits']['memory'], '128Mi')
         self.assertNotIn('readinessProbe', containers['pir-publisher'])
         self.assertEqual(containers['zakura']['readinessProbe']['httpGet']['path'], '/ready')
         cookie = next(m for m in containers['pir-publisher']['volumeMounts'] if m['name'] == 'rpc-cookie')
@@ -144,7 +145,8 @@ class PirTests(unittest.TestCase):
         paths = ingress['spec']['rules'][0]['http']['paths']
         self.assertEqual([p['path'] for p in paths], [
             '/cash.z.wallet.sdk.rpc.CompactTxStreamer/', '/enhance/v1/',
-            '/status/v1/', '/transparent/v1/', '/receiver/v1/'])
+            '/status/v1/', '/transparent/v1/', '/receiver/v1/',
+            '/v1/enhance/', '/v1/status/', '/v2/', '/v1/receiver/'])
 
     def test_local_publisher_uses_tls_and_query_gets_only_ca(self):
         result = self.render('--set', 'walletPir.publisher.enabled=true,walletPir.query.useLocalPublisher=true')
@@ -174,3 +176,111 @@ class PirTests(unittest.TestCase):
         value = {'listen': '${POD_IP}:8090', 'nested': [True, 12, None, '$(touch forbidden)']}
         self.assertEqual(launch.materialize(value, '10.42.1.5'),
                          {'listen': '10.42.1.5:8090', 'nested': [True, 12, None, '$(touch forbidden)']})
+
+
+class TwoNodeTests(unittest.TestCase):
+    def render(self, *args):
+        return subprocess.run([
+            "helm", "template", "trial", str(ROOT / "charts/zecstack"),
+            "--namespace", "zecstack", "-f", str(ROOT / "examples/single-node.yaml"),
+            "-f", str(ROOT / "examples/remote.yaml"),
+            "-f", str(ROOT / "examples/wallet-pir.yaml"),
+            "-f", str(ROOT / "examples/two-node.yaml"), *args,
+        ], capture_output=True, text=True)
+
+    def docs(self, *args):
+        result = self.render(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return list(yaml.safe_load_all(result.stdout))
+
+    def test_each_workload_runs_on_its_node(self):
+        docs = self.docs('--set', 'monitoring.enabled=true')
+        pods = {d['metadata']['name']: d['spec']['template']['spec'] for d in docs
+                if d['kind'] in ('StatefulSet', 'Deployment')}
+        expected = {'trial-zecstack': 'backend', 'trial-zecstack-zakura': 'backend',
+                    'trial-zecstack-pir-query': 'query'}
+        for name, role in expected.items():
+            self.assertEqual(pods[name]['nodeSelector'], {'zecstack-role': role}, name)
+        monitoring = [s for n, s in pods.items() if n not in expected]
+        self.assertTrue(monitoring)
+        for spec in monitoring:
+            self.assertEqual(spec['nodeSelector'], {'zecstack-role': 'backend'})
+
+    def test_no_placement_by_default(self):
+        result = subprocess.run([
+            "helm", "template", "trial", str(ROOT / "charts/zecstack"), "--namespace", "zecstack",
+            "-f", str(ROOT / "examples/single-node.yaml"), "-f", str(ROOT / "examples/remote.yaml"),
+            "-f", str(ROOT / "examples/wallet-pir.yaml")], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for d in yaml.safe_load_all(result.stdout):
+            if d['kind'] == 'StatefulSet':
+                spec = d['spec']['template']['spec']
+                for key in ('nodeSelector', 'affinity', 'tolerations'):
+                    self.assertNotIn(key, spec)
+
+    def test_pir_has_its_own_public_host_and_certificate(self):
+        docs = self.docs()
+        ingresses = {d['metadata']['name']: d for d in docs if d['kind'] == 'Ingress'}
+        wallet, pir = ingresses['trial-zecstack'], ingresses['trial-zecstack-pir']
+        self.assertEqual([r['host'] for r in wallet['spec']['rules']], ['wallet.example.com'])
+        self.assertEqual([p['path'] for p in wallet['spec']['rules'][0]['http']['paths']],
+                         ['/cash.z.wallet.sdk.rpc.CompactTxStreamer/'])
+        self.assertEqual([r['host'] for r in pir['spec']['rules']], ['pir.example.com'])
+        paths = pir['spec']['rules'][0]['http']['paths']
+        self.assertEqual([p['path'] for p in paths],
+                         ['/enhance/v1/', '/status/v1/', '/transparent/v1/', '/receiver/v1/',
+                          '/v1/enhance/', '/v1/status/', '/v2/', '/v1/receiver/'])
+        self.assertFalse(any('internal' in p['path'] or p['path'] in ('/', '/ready', '/health')
+                             for p in paths))
+        self.assertEqual({p['backend']['service']['name'] for p in paths}, {'trial-zecstack-pir-query'})
+        certs = {d['spec']['secretName']: d['spec']['dnsNames'] for d in docs if d['kind'] == 'Certificate'}
+        self.assertEqual(certs[pir['spec']['tls'][0]['secretName']], ['pir.example.com'])
+        self.assertEqual(certs[wallet['spec']['tls'][0]['secretName']], ['wallet.example.com'])
+        self.assertEqual(len(certs), 2)
+
+    def test_query_reaches_publisher_by_service_dns_with_ca(self):
+        docs = self.docs()
+        config = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'].endswith('-pir'))
+        query = json.loads(config['data']['query.json'])
+        self.assertEqual(query['status']['settings']['publisher'],
+                         'https://trial-zecstack-pir-publisher.zecstack.svc:8443')
+        self.assertEqual(query['enhance']['settings']['synchronization']['trusted_ca'], '/etc/pir-ca/ca.crt')
+        policy = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'].endswith('-zakura'))
+        rule = policy['spec']['ingress'][0]
+        self.assertEqual(rule['ports'], [{'protocol': 'TCP', 'port': 8443}])
+        self.assertEqual(rule['from'][0]['podSelector']['matchLabels']['app.kubernetes.io/name'], 'pir-query')
+
+    def test_publisher_https_limit_is_configurable(self):
+        docs = self.docs('--set', 'walletPir.publisher.https.resources.limits.memory=512Mi')
+        node = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'].endswith('-zakura'))
+        https = next(c for c in node['spec']['template']['spec']['containers'] if c['name'] == 'pir-https')
+        self.assertEqual(https['resources']['limits']['memory'], '512Mi')
+
+    def test_readiness_can_route_ready_products_alone(self):
+        def probe(*args):
+            docs = self.docs(*args)
+            sts = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'].endswith('-pir-query'))
+            return sts['spec']['template']['spec']['containers'][0]['readinessProbe']['exec']['command']
+        self.assertIn('http://127.0.0.1:18081/ready', probe())
+        command = probe('--set', 'walletPir.query.readiness=any')
+        self.assertEqual(command[:2], ['python3', '-c'])
+        self.assertIn('http://127.0.0.1:18081/health', command[2])
+        script = command[2]
+        for health, code in (({'a': True, 'b': False}, 0), ({'a': False, 'b': False}, 1)):
+            body = json.dumps({'products': {k: {'phase': 'running', 'ready': v} for k, v in health.items()}, 'ready': False})
+            stub = script.replace("urllib.request.urlopen('http://127.0.0.1:18081/health', timeout=4)",
+                                  "__import__('io').StringIO(" + repr(body) + ")")
+            self.assertEqual(subprocess.run(['python3', '-c', stub]).returncode, code, health)
+        self.assertNotEqual(self.render('--set', 'walletPir.query.readiness=some').returncode, 0)
+
+    def test_new_claim_prefix_selects_a_new_query_volume(self):
+        docs = self.docs('--set', 'walletPir.query.storage.claimPrefix=data-fra')
+        sts = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'].endswith('-pir-query'))
+        self.assertEqual(sts['spec']['volumeClaimTemplates'][0]['metadata']['name'], 'data-fra')
+        mounts = sts['spec']['template']['spec']['containers'][0]['volumeMounts']
+        self.assertEqual(next(m for m in mounts if m['mountPath'] == '/data')['name'], 'data-fra')
+        for bad in ('walletPir.query.storage.claimPrefix=Data_1',
+                    'walletPir.query.host=https://pir.example.com',
+                    'placement.nodeSelector.zecstack-role=1'):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.render('--set', bad).returncode, 0)

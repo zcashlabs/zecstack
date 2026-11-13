@@ -12,4 +12,20 @@ spec:
   issuerRef:
     name: {{ include "zecstack.name" . }}-{{ .Values.acme.environment }}
     kind: Issuer
+{{- if and .Values.walletPir.query.enabled .Values.walletPir.query.host }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "zecstack.name" . }}-pir
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "zecstack.name" . }}-pir-tls-{{ .Values.acme.environment }}
+  dnsNames:
+    - {{ .Values.walletPir.query.host | quote }}
+  issuerRef:
+    name: {{ include "zecstack.name" . }}-{{ .Values.acme.environment }}
+    kind: Issuer
+{{- end }}
 {{- end }}
