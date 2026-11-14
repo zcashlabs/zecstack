@@ -339,6 +339,38 @@ class RegionTests(unittest.TestCase):
                 self.assertNotEqual(render(bad, "monitoring.enabled=true").returncode, 0)
 
 
+class AlertTests(unittest.TestCase):
+    def test_alerts_reach_alertmanager_and_slack_url_stays_in_a_secret(self):
+        result = render("monitoring.enabled=true", "monitoring.alerts.enabled=true",
+                        "prometheus.alertmanager.enabled=true", release="fra", remote=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        maps = {d["metadata"]["name"]: d["data"] for d in docs if d["kind"] == "ConfigMap"}
+        prometheus = yaml.safe_load(maps["fra-zecstack-prometheus"]["prometheus.yml"])
+        self.assertEqual(prometheus["rule_files"], ["/etc/config/alerts.yml"])
+        self.assertEqual(prometheus["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"],
+                         ["fra-alertmanager:9093"])
+        rules = yaml.safe_load(maps["fra-zecstack-prometheus"]["alerts.yml"])["groups"][0]["rules"]
+        self.assertTrue({"ZtreamerDown", "ZakuraBehindTip", "PublisherStale", "PirProductNotReady",
+                         "HighServerErrorRate"} <= {r["alert"] for r in rules})
+        self.assertTrue(all(r["labels"]["severity"] in ("warning", "critical") for r in rules))
+        receiver = yaml.safe_load(maps["fra-alertmanager"]["alertmanager.yml"])["receivers"][0]
+        self.assertEqual(receiver["slack_configs"][0]["api_url_file"], "/etc/alertmanager/slack/url")
+        self.assertNotIn("hooks.slack.com", result.stdout)
+        alertmanager = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "fra-alertmanager")
+        volume = next(v for v in alertmanager["spec"]["template"]["spec"]["volumes"] if v["name"] == "slack")
+        self.assertEqual(volume["secret"], {"secretName": "zecstack-alertmanager-slack", "optional": True})
+        self.assertTrue(all(d["spec"].get("type", "ClusterIP") == "ClusterIP" for d in docs if d["kind"] == "Service"))
+
+    def test_alerts_need_monitoring_and_alertmanager(self):
+        for args in (("monitoring.alerts.enabled=true",),
+                     ("monitoring.enabled=true", "monitoring.alerts.enabled=true")):
+            with self.subTest(args=args):
+                self.assertNotEqual(render(*args).returncode, 0)
+        docs = yaml.safe_load_all(render("monitoring.enabled=true").stdout)
+        self.assertFalse(any(d and "alertmanager" in d["metadata"]["name"] for d in docs))
+
+
 if __name__ == "__main__":
     unittest.main()
 

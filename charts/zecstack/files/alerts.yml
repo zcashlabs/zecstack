@@ -1,0 +1,71 @@
+# Prometheus alert rules (monitoring.alerts). A rule without matching series does not fire.
+groups:
+  - name: zecstack
+    rules:
+      - alert: ZtreamerDown
+        expr: up{job="ztreamer"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "ztreamer in {{ $labels.region }} does not answer metrics scrapes. Wallets in this region can fail."}
+      - alert: TargetDown
+        expr: up{job!="ztreamer"} == 0
+        for: 3m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} does not answer metrics scrapes ({{ $labels.instance }})."}
+      - alert: ChainHeightStalled
+        expr: max by (region, job) (delta(zcash_chain_verified_block_height[30m])) <= 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} verified no new block in 30 minutes."}
+      - alert: ZakuraBehindTip
+        expr: max by (region, job) (sync_estimated_distance_to_tip) > 10
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} is {{ $value }} blocks behind the network."}
+      - alert: ZtreamerIndexBehind
+        expr: max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height) > 10
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "The ztreamer index in {{ $labels.region }} is {{ $value }} blocks behind its node."}
+      - alert: PublisherStale
+        expr: max by (region, product) (pir_chain_height - pir_publication_height) > 20
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "PIR {{ $labels.product }} in {{ $labels.region }}: last publication is {{ $value }} blocks behind the node."}
+      - alert: PirProcessDown
+        expr: pir_process_up == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "PIR {{ $labels.role }} in {{ $labels.region }} is not running."}
+      - alert: PirProductNotReady
+        expr: max by (region, product) (pir_product_ready{role=~"query-server|enhance-ingress"}) == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "PIR {{ $labels.product }} in {{ $labels.region }} refuses wallet requests (not ready)."}
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (service) (rate(traefik_service_requests_total{code=~"5.."}[5m]))
+            / sum by (service) (rate(traefik_service_requests_total[5m])) > 0.05
+          and sum by (service) (rate(traefik_service_requests_total[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.service }}: {{ $value | humanizePercentage }} of responses are 5xx."}
+      - alert: CertificateExpiring
+        expr: min by (cn) (traefik_tls_certs_not_after) - time() < 14 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "TLS certificate {{ $labels.cn }} expires in less than 14 days. cert-manager did not renew it."}
+      - alert: PirDiskSpaceLow
+        expr: min by (region, role) (pir_disk_free_bytes) < 50e9
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "PIR {{ $labels.role }} volume in {{ $labels.region }} has {{ $value | humanize1024 }}B free."}
+      - alert: PirMemoryNearLimit
+        expr: max by (region, role) (pir_cgroup_anon_bytes / pir_cgroup_memory_limit_bytes) > 0.9
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "PIR {{ $labels.role }} in {{ $labels.region }} uses {{ $value | humanizePercentage }} of its memory limit."}
+      - alert: PirOutOfMemoryKill
+        expr: increase(pir_cgroup_oom_kills_total[15m]) > 0
+        labels: {severity: warning}
+        annotations: {summary: "The memory limit killed PIR {{ $labels.role }} in {{ $labels.region }}."}

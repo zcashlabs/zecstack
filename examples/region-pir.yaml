@@ -26,8 +26,15 @@ monitoring:
   enabled: true
   regions:
     - release: sgp
+  # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
+  alerts:
+    enabled: true
 prometheus:
   server:
+    nodeSelector:
+      zecstack-region: fra
+  alertmanager:
+    enabled: true
     nodeSelector:
       zecstack-region: fra
 grafana:
