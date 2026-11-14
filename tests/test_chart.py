@@ -256,6 +256,26 @@ class ChartTests(unittest.TestCase):
                     selector = rule["from"][0]["podSelector"]["matchLabels"]
                     self.assertTrue(selector.items() <= labels.items())
 
+    def test_monitoring_can_scrape_each_ingress_controller_pod(self):
+        docs = self.manifests("monitoring.enabled=true", "monitoring.traefik.enabled=true")
+        service = next(d for d in docs if d["kind"] == "Service"
+                       and d["metadata"]["name"].endswith("-traefik-metrics"))
+        self.assertEqual(service["metadata"]["namespace"], "kube-system")
+        self.assertEqual(service["spec"]["clusterIP"], "None")
+        self.assertEqual(service["spec"]["selector"], {"app.kubernetes.io/name": "traefik"})
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and "prometheus.yml" in (d.get("data") or {}))
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        self.assertEqual(jobs["traefik"]["dns_sd_configs"], [{
+            "names": [service["metadata"]["name"] + ".kube-system.svc.cluster.local"], "type": "A", "port": 9100}])
+        dashboard = json.loads(next(d for d in docs if d["kind"] == "ConfigMap"
+                                    and d["metadata"]["name"].endswith("-dashboard"))["data"]["overview.json"])
+        exprs = [t["expr"] for p in dashboard["panels"] for t in p.get("targets", [])]
+        self.assertTrue(any("traefik_service_requests_total" in e for e in exprs))
+        ids = [p["id"] for p in dashboard["panels"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        docs = self.manifests("monitoring.enabled=true")
+        self.assertFalse(any(d["metadata"]["name"].endswith("traefik-metrics") for d in docs))
+
     def test_monitoring_uses_overridden_prometheus_service_name(self):
         docs = self.manifests("monitoring.enabled=true", "prometheus.server.fullnameOverride=custom-prometheus")
         config = next(d for d in docs if d["kind"] == "ConfigMap"
@@ -266,3 +286,13 @@ class ChartTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DashboardTests(unittest.TestCase):
+    def test_dashboard_json_matches_its_generator(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "overview.json"
+            subprocess.run(["python3", str(ROOT / "tools/dashboard.py"), str(out)], check=True)
+            self.assertEqual(out.read_text(), (ROOT / "charts/zecstack/files/overview.json").read_text(),
+                             "run `make dashboard`")
