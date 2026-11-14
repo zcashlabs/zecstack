@@ -14,19 +14,20 @@ spec:
     - name: metrics
       port: 9999
       targetPort: metrics
-{{- if eq .Values.mode "remote" }}
+{{- range $n := include "zecstack.zakuraNodes" . | fromJsonArray }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "zecstack.name" . }}-zakura-metrics
+  name: {{ include "zecstack.name" $ }}-{{ $n.role }}-metrics
   labels:
-    {{- include "zecstack.labels" . | nindent 4 }}
+    {{- include "zecstack.labels" $ | nindent 4 }}
 spec:
   clusterIP: None
   publishNotReadyAddresses: true
   selector:
-    {{- include "zecstack.zakuraSelector" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $n.role }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
   ports:
     - name: metrics
       port: 9999

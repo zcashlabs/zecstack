@@ -198,7 +198,7 @@ class TwoNodeTests(unittest.TestCase):
         pods = {d['metadata']['name']: d['spec']['template']['spec'] for d in docs
                 if d['kind'] in ('StatefulSet', 'Deployment')}
         expected = {'trial-zecstack': 'backend', 'trial-zecstack-zakura': 'backend',
-                    'trial-zecstack-pir-query': 'query'}
+                    'trial-zecstack-pir-node': 'query', 'trial-zecstack-pir-query': 'query'}
         for name, role in expected.items():
             self.assertEqual(pods[name]['nodeSelector'], {'zecstack-role': role}, name)
         monitoring = [s for n, s in pods.items() if n not in expected]
@@ -245,14 +245,14 @@ class TwoNodeTests(unittest.TestCase):
         self.assertEqual(query['status']['settings']['publisher'],
                          'https://trial-zecstack-pir-publisher.zecstack.svc:8443')
         self.assertEqual(query['enhance']['settings']['synchronization']['trusted_ca'], '/etc/pir-ca/ca.crt')
-        policy = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'].endswith('-zakura'))
+        policy = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'].endswith('-pir-node'))
         rule = policy['spec']['ingress'][0]
         self.assertEqual(rule['ports'], [{'protocol': 'TCP', 'port': 8443}])
         self.assertEqual(rule['from'][0]['podSelector']['matchLabels']['app.kubernetes.io/name'], 'pir-query')
 
     def test_publisher_https_limit_is_configurable(self):
         docs = self.docs('--set', 'walletPir.publisher.https.resources.limits.memory=512Mi')
-        node = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'].endswith('-zakura'))
+        node = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'].endswith('-pir-node'))
         https = next(c for c in node['spec']['template']['spec']['containers'] if c['name'] == 'pir-https')
         self.assertEqual(https['resources']['limits']['memory'], '512Mi')
 
@@ -284,3 +284,57 @@ class TwoNodeTests(unittest.TestCase):
                     'placement.nodeSelector.zecstack-role=1'):
             with self.subTest(bad=bad):
                 self.assertNotEqual(self.render('--set', bad).returncode, 0)
+
+
+class PublisherNodeTests(unittest.TestCase):
+    render = TwoNodeTests.render
+    docs = TwoNodeTests.docs
+    NODE = ('--set', 'walletPir.publisher.node.enabled=true',
+            '--set', 'walletPir.publisher.node.placement.nodeSelector.zecstack-role=query')
+
+    def named(self, docs, kind):
+        return {d['metadata']['name']: d for d in docs if d['kind'] == kind}
+
+    def test_publisher_moves_to_its_own_node(self):
+        docs = self.docs('--set', 'monitoring.enabled=true', *self.NODE)
+        sets = self.named(docs, 'StatefulSet')
+        zakura, node = sets['trial-zecstack-zakura']['spec'], sets['trial-zecstack-pir-node']['spec']
+        containers = lambda s: [c['name'] for c in s['template']['spec']['containers']]
+        self.assertEqual(containers(zakura), ['zakura'])
+        self.assertEqual(containers(node), ['zakura', 'pir-publisher', 'pir-https'])
+        self.assertEqual(zakura['template']['spec']['nodeSelector'], {'zecstack-role': 'backend'})
+        self.assertEqual(node['template']['spec']['nodeSelector'], {'zecstack-role': 'query'})
+        self.assertEqual(node['selector']['matchLabels']['app.kubernetes.io/name'], 'pir-node')
+        self.assertEqual(node['volumeClaimTemplates'][0]['spec']['resources']['requests']['storage'], '1Ti')
+        self.assertEqual(node['template']['spec']['containers'][0]['resources'],
+                         zakura['template']['spec']['containers'][0]['resources'])
+        services = self.named(docs, 'Service')
+        for name in ('trial-zecstack-pir-publisher', 'trial-zecstack-pir-publisher-metrics'):
+            self.assertEqual(services[name]['spec']['selector']['app.kubernetes.io/name'], 'pir-node', name)
+        self.assertEqual(services['trial-zecstack-pir-node-metrics']['spec']['selector']['app.kubernetes.io/name'], 'pir-node')
+        maps = self.named(docs, 'ConfigMap')
+        self.assertNotIn('admin_listen_addr', maps['trial-zecstack-zakura']['data']['zakura.toml'])
+        self.assertIn('cookie_dir = "/run/zakura-rpc"', maps['trial-zecstack-pir-node']['data']['zakura.toml'])
+        self.assertIn('trial-zecstack-pir-node-metrics:9999', maps['trial-zecstack-prometheus']['data']['prometheus.yml'])
+
+    def test_only_ztreamer_reaches_its_node_and_only_queries_reach_the_publisher(self):
+        policies = self.named(self.docs(*self.NODE), 'NetworkPolicy')
+        ports = lambda name: sorted(p['port'] for r in policies[name]['spec']['ingress'] for p in r['ports'])
+        self.assertEqual(ports('trial-zecstack-zakura'), [8232])
+        self.assertEqual(ports('trial-zecstack-pir-node'), [8443])
+
+    def test_direct_mode_needs_its_own_publisher_node(self):
+        docs = self.docs('--set', 'mode=direct', *self.NODE)
+        sets = self.named(docs, 'StatefulSet')
+        self.assertNotIn('trial-zecstack-zakura', sets)
+        self.assertIn('trial-zecstack-pir-node', sets)
+        result = self.render('--set', 'mode=direct', '--set', 'walletPir.publisher.node.enabled=false')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('mode', result.stderr)
+
+    def test_bad_node_settings_fail(self):
+        for bad in ('walletPir.publisher.node.placement.bogus=1',
+                    'walletPir.publisher.node.storage.size=',
+                    'walletPir.publisher.node.extra=1'):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.render(*self.NODE, '--set', bad).returncode, 0)

@@ -328,6 +328,29 @@
                   "type": "object"
                 }
               }
+            },
+            "node": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "enabled",
+                "placement",
+                "storage"
+              ],
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "placement": {
+                  "$ref": "#/properties/zakura/properties/placement"
+                },
+                "storage": {
+                  "$ref": "#/properties/zakura/properties/storage"
+                },
+                "resources": {
+                  "type": "object"
+                }
+              }
             }
           }
         },
@@ -553,11 +576,50 @@
                 }
               }
             }
-          },
-          "mode": {
-            "const": "remote"
           }
-        }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "mode": {
+                "const": "remote"
+              }
+            }
+          },
+          {
+            "properties": {
+              "walletPir": {
+                "properties": {
+                  "publisher": {
+                    "properties": {
+                      "node": {
+                        "properties": {
+                          "enabled": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "enabled"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "zakura": {
+                "properties": {
+                  "image": {
+                    "properties": {
+                      "ref": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {

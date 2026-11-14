@@ -15,6 +15,13 @@ zakura:
 walletPir:
   publisher:
     enabled: true
+    # The publisher gets its own Zakura node on the query node. Status and
+    # Enhance renew every few seconds; queries far from the publisher go stale.
+    node:
+      enabled: true
+      placement:
+        nodeSelector:
+          zecstack-role: query
   query:
     enabled: true
     useLocalPublisher: true

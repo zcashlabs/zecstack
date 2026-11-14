@@ -1,43 +1,46 @@
-{{- if eq .Values.mode "remote" }}
+{{- range $n := include "zecstack.zakuraNodes" . | fromJsonArray }}
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "zecstack.name" . }}-zakura
+  name: {{ include "zecstack.name" $ }}-{{ $n.role }}
   labels:
-    {{- include "zecstack.labels" . | nindent 4 }}
+    {{- include "zecstack.labels" $ | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "zecstack.zakuraSelector" . | nindent 6 }}
+      {{- include "zecstack.nodeSelectorLabels" (dict "ctx" $ "node" $n) | nindent 6 }}
   policyTypes: [Ingress]
   ingress:
-    {{- if and .Values.walletPir.publisher.enabled .Values.walletPir.publisher.https.enabled }}
+    {{- if and $n.publisher $.Values.walletPir.publisher.https.enabled }}
     - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: pir-query
-              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
       ports:
         - protocol: TCP
           port: 8443
     {{- end }}
+    {{- if $n.rpc }}
     - from:
         # A podSelector alone limits access to this namespace.
         - podSelector:
             matchLabels:
-              {{- include "zecstack.selector" . | nindent 14 }}
+              {{- include "zecstack.selector" $ | nindent 14 }}
       ports:
         - protocol: TCP
-          port: {{ include "zecstack.rpcPort" . }}
-    {{- if .Values.monitoring.enabled }}
+          port: {{ include "zecstack.rpcPort" $ }}
+    {{- end }}
+    {{- if $.Values.monitoring.enabled }}
     - from:
         - podSelector:
             matchLabels:
-              {{- include "prometheus.server.matchLabels" .Subcharts.prometheus | nindent 14 }}
+              {{- include "prometheus.server.matchLabels" $.Subcharts.prometheus | nindent 14 }}
       ports:
         - protocol: TCP
           port: 9999
-        {{- if .Values.walletPir.publisher.enabled }}
+        {{- if $n.publisher }}
         - protocol: TCP
           port: 9190
         {{- end }}

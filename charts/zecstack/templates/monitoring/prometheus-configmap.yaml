@@ -27,9 +27,13 @@ data:
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-publisher-metrics:9190"]
     {{- end }}
-    {{- if eq .Values.mode "remote" }}
+    {{- with include "zecstack.zakuraNodes" . | fromJsonArray }}
       - job_name: zakura
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-zakura-metrics:9999"]
+          {{- range $n := . }}
+          - targets: ["{{ include "zecstack.name" $ }}-{{ $n.role }}-metrics:9999"]
+            labels:
+              node: {{ $n.role }}
+          {{- end }}
     {{- end }}
 {{- end }}

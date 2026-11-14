@@ -82,6 +82,21 @@ walletPir:
     pullPolicy: IfNotPresent
   publisher:
     enabled: false
+    # Run the publisher with its own Zakura node (StatefulSet <name>-pir-node)
+    # instead of ztreamer's node. Use it to put the publisher and queries on
+    # one host and ztreamer on another. Works in direct and remote mode. The
+    # node uses `snapshot` and zakura.image.
+    node:
+      enabled: false
+      placement:
+        nodeSelector: {}
+        affinity: {}
+        tolerations: []
+      storage:
+        className: local-path
+        size: 1Ti
+      # Empty: zakura.resources.
+      resources: {}
     # Requires /usr/local/bin/zecstack-bootstrap in the image. Seeds real blocks
     # 0..1 only; the normal publisher then backfills the complete chain.
     bootstrapGenesis: false

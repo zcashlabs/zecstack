@@ -1,6 +1,6 @@
 {{- if .Values.walletPir.publisher.enabled }}
-{{- if ne .Values.mode "remote" }}
-{{- fail "walletPir.publisher requires mode=remote" }}
+{{- if not (or (eq .Values.mode "remote") .Values.walletPir.publisher.node.enabled) }}
+{{- fail "walletPir.publisher requires mode=remote or walletPir.publisher.node.enabled" }}
 {{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim

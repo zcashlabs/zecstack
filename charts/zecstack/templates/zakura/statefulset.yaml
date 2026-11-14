@@ -1,35 +1,36 @@
-{{- if eq .Values.mode "remote" }}
+{{- range $n := include "zecstack.zakuraNodes" . | fromJsonArray }}
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "zecstack.name" . }}-zakura
+  name: {{ include "zecstack.name" $ }}-{{ $n.role }}
   labels:
-    {{- include "zecstack.labels" . | nindent 4 }}
+    {{- include "zecstack.labels" $ | nindent 4 }}
 spec:
-  serviceName: {{ include "zecstack.name" . }}-zakura
+  serviceName: {{ include "zecstack.name" $ }}-{{ $n.role }}
   replicas: 1
   selector:
     matchLabels:
-      {{- include "zecstack.zakuraSelector" . | nindent 6 }}
+      {{- include "zecstack.nodeSelectorLabels" (dict "ctx" $ "node" $n) | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "zecstack.zakuraSelector" . | nindent 8 }}
+        {{- include "zecstack.nodeSelectorLabels" (dict "ctx" $ "node" $n) | nindent 8 }}
       annotations:
-        {{- if .Values.snapshot.enabled }}
-        checksum/snapshot-script: {{ .Files.Get "files/restore_snapshot.py" | sha256sum }}
+        {{- if $.Values.snapshot.enabled }}
+        checksum/snapshot-script: {{ $.Files.Get "files/restore_snapshot.py" | sha256sum }}
         {{- end }}
-        checksum/config: {{ include (print $.Template.BasePath "/zakura/configmap.yaml") . | sha256sum }}
-        {{- if .Values.walletPir.publisher.enabled }}
-        checksum/publisher: {{ toJson .Values.walletPir.publisher.config | sha256sum }}
-        checksum/pir-launch: {{ .Files.Get "files/pir-launch.py" | sha256sum }}
-        checksum/pir-metrics: {{ .Files.Get "files/pir_metrics.py" | sha256sum }}
+        checksum/config: {{ include "zecstack.zakuraToml" (dict "ctx" $ "node" $n) | sha256sum }}
+        {{- if $n.publisher }}
+        checksum/publisher: {{ toJson $.Values.walletPir.publisher.config | sha256sum }}
+        checksum/pir-launch: {{ $.Files.Get "files/pir-launch.py" | sha256sum }}
+        checksum/pir-metrics: {{ $.Files.Get "files/pir_metrics.py" | sha256sum }}
         {{- end }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 300
-      {{- include "zecstack.placement" .Values.zakura.placement | nindent 6 }}
+      {{- include "zecstack.placement" $n.placement | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -38,17 +39,17 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      {{- with .Values.imagePullSecrets }}
+      {{- with $.Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if .Values.snapshot.enabled }}
-      {{- include "zecstack.snapshotInit" (dict "ctx" . "cache" "/data/state") | nindent 6 }}
+      {{- if $.Values.snapshot.enabled }}
+      {{- include "zecstack.snapshotInit" (dict "ctx" $ "cache" "/data/state") | nindent 6 }}
       {{- end }}
       containers:
         - name: zakura
-          image: {{ required "Set zakura.image.ref to your Zakura container image" .Values.zakura.image.ref | quote }}
-          imagePullPolicy: {{ .Values.zakura.image.pullPolicy }}
+          image: {{ required "Set zakura.image.ref to your Zakura container image" $.Values.zakura.image.ref | quote }}
+          imagePullPolicy: {{ $.Values.zakura.image.pullPolicy }}
           # Bypass the image's root/chown entrypoint; fsGroup owns the volume.
           command: [/usr/local/bin/zakurad]
           args: [--config, /etc/zecstack/zakura.toml, start]
@@ -63,8 +64,8 @@ spec:
               drop: [ALL]
           ports:
             - name: rpc
-              containerPort: {{ include "zecstack.rpcPort" . }}
-            {{- if .Values.monitoring.enabled }}
+              containerPort: {{ include "zecstack.rpcPort" $ }}
+            {{- if $.Values.monitoring.enabled }}
             - name: metrics
               containerPort: 9999
             {{- end }}
@@ -78,7 +79,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
           resources:
-            {{- toYaml .Values.zakura.resources | nindent 12 }}
+            {{- toYaml $n.resources | nindent 12 }}
           volumeMounts:
             - name: data
               mountPath: /var/lib/zakura
@@ -87,14 +88,14 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-            {{- if .Values.walletPir.publisher.enabled }}
+            {{- if $n.publisher }}
             - name: rpc-cookie
               mountPath: /run/zakura-rpc
             {{- end }}
-        {{- if .Values.walletPir.publisher.enabled }}
+        {{- if $n.publisher }}
         - name: pir-publisher
-          image: {{ required "Set walletPir.image.ref" .Values.walletPir.image.ref | quote }}
-          imagePullPolicy: {{ .Values.walletPir.image.pullPolicy }}
+          image: {{ required "Set walletPir.image.ref" $.Values.walletPir.image.ref | quote }}
+          imagePullPolicy: {{ $.Values.walletPir.image.pullPolicy }}
           command: [python3, /etc/pir/launch.py, publisher, /etc/pir/publisher.json]
           env:
             - name: POD_IP
@@ -106,12 +107,12 @@ spec:
             - name: RUST_LOG
               value: info
             - name: PIR_MINIMUM_FREE_BYTES
-              value: {{ .Values.walletPir.minimumFreeBytes | int64 | quote }}
+              value: {{ $.Values.walletPir.minimumFreeBytes | int64 | quote }}
             - name: PIR_BOOTSTRAP_GENESIS
-              value: {{ .Values.walletPir.publisher.bootstrapGenesis | quote }}
+              value: {{ $.Values.walletPir.publisher.bootstrapGenesis | quote }}
             - name: PIR_METRICS
-              value: {{ .Values.monitoring.enabled | quote }}
-          {{- if .Values.monitoring.enabled }}
+              value: {{ $.Values.monitoring.enabled | quote }}
+          {{- if $.Values.monitoring.enabled }}
           ports:
             - name: pir-metrics
               containerPort: 9190
@@ -124,7 +125,7 @@ spec:
           # Publisher preparation must not remove the synced node from its RPC
           # Service. Inspect publisher /ready separately on loopback port 18080.
           resources:
-            {{- toYaml .Values.walletPir.publisher.resources | nindent 12 }}
+            {{- toYaml $.Values.walletPir.publisher.resources | nindent 12 }}
           volumeMounts:
             - name: pir-data
               mountPath: /data
@@ -136,10 +137,10 @@ spec:
               readOnly: true
             - name: pir-tmp
               mountPath: /tmp
-        {{- if .Values.walletPir.publisher.https.enabled }}
+        {{- if $.Values.walletPir.publisher.https.enabled }}
         - name: pir-https
-          image: {{ default .Values.walletPir.image.ref .Values.walletPir.publisher.https.image | quote }}
-          imagePullPolicy: {{ .Values.walletPir.image.pullPolicy }}
+          image: {{ default $.Values.walletPir.image.ref $.Values.walletPir.publisher.https.image | quote }}
+          imagePullPolicy: {{ $.Values.walletPir.image.pullPolicy }}
           command: [/usr/local/bin/caddy, run, --config, /etc/pir/Caddyfile, --adapter, caddyfile]
           env:
             - name: XDG_CONFIG_HOME
@@ -152,7 +153,7 @@ spec:
             capabilities:
               drop: [ALL]
           resources:
-            {{- toYaml .Values.walletPir.publisher.https.resources | nindent 12 }}
+            {{- toYaml $.Values.walletPir.publisher.https.resources | nindent 12 }}
           ports:
             - name: publications
               containerPort: 8443
@@ -168,17 +169,17 @@ spec:
         {{- end }}
         {{- end }}
       volumes:
-        {{- if .Values.snapshot.enabled }}
+        {{- if $.Values.snapshot.enabled }}
         - name: snapshot-script
           configMap:
-            name: {{ include "zecstack.name" . }}-snapshot
+            name: {{ include "zecstack.name" $ }}-snapshot
         {{- end }}
         - name: config
           configMap:
-            name: {{ include "zecstack.name" . }}-zakura
+            name: {{ include "zecstack.name" $ }}-{{ $n.role }}
         - name: tmp
           emptyDir: {}
-        {{- if .Values.walletPir.publisher.enabled }}
+        {{- if $n.publisher }}
         - name: rpc-cookie
           emptyDir:
             medium: Memory
@@ -187,16 +188,16 @@ spec:
           emptyDir: {}
         - name: pir-config
           configMap:
-            name: {{ include "zecstack.name" . }}-pir
+            name: {{ include "zecstack.name" $ }}-pir
         - name: pir-data
           persistentVolumeClaim:
-            claimName: {{ include "zecstack.name" . }}-pir-publisher
-        {{- if .Values.walletPir.publisher.https.enabled }}
+            claimName: {{ include "zecstack.name" $ }}-pir-publisher
+        {{- if $.Values.walletPir.publisher.https.enabled }}
         - name: https-tmp
           emptyDir: {}
         - name: pir-tls
           secret:
-            secretName: {{ include "zecstack.publisherSecret" . }}
+            secretName: {{ include "zecstack.publisherSecret" $ }}
             defaultMode: 0440
             items:
               - key: tls.crt
@@ -210,8 +211,8 @@ spec:
         name: data
       spec:
         accessModes: [ReadWriteOnce]
-        storageClassName: {{ .Values.zakura.storage.className | quote }}
+        storageClassName: {{ $n.storage.className | quote }}
         resources:
           requests:
-            storage: {{ .Values.zakura.storage.size | quote }}
+            storage: {{ $n.storage.size | quote }}
 {{- end }}
