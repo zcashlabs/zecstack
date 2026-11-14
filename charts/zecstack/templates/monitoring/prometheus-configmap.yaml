@@ -22,14 +22,36 @@ data:
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-query-metrics:9191"]
     {{- end }}
+    {{- if include "zecstack.enhanceSplit" . }}
+    {{- $name := include "zecstack.name" . }}
+      - job_name: pir-enhance
+        static_configs:
+          - targets:
+              {{- range $r := list (dict "role" "worker" "n" (int .Values.walletPir.enhanceSplit.workers)) (dict "role" "router" "n" 1) (dict "role" "ingress" "n" 1) }}
+              {{- range $i := until $r.n }}
+              - "{{ $name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $name }}-pir-enhance-{{ $r.role }}:9191"
+              {{- end }}
+              {{- end }}
+    {{- end }}
+    {{- if .Values.monitoring.traefik.enabled }}
+      - job_name: traefik
+        dns_sd_configs:
+          - names: ["{{ include "zecstack.name" . }}-traefik-metrics.{{ .Values.monitoring.traefik.namespace }}.svc.cluster.local"]
+            type: A
+            port: {{ .Values.monitoring.traefik.port }}
+    {{- end }}
     {{- if .Values.walletPir.publisher.enabled }}
       - job_name: pir-publisher
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-publisher-metrics:9190"]
     {{- end }}
-    {{- if eq .Values.mode "remote" }}
+    {{- with include "zecstack.zakuraNodes" . | fromJsonArray }}
       - job_name: zakura
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-zakura-metrics:9999"]
+          {{- range $n := . }}
+          - targets: ["{{ include "zecstack.name" $ }}-{{ $n.role }}-metrics:9999"]
+            labels:
+              node: {{ $n.role }}
+          {{- end }}
     {{- end }}
 {{- end }}

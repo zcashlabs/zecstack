@@ -1,0 +1,264 @@
+{{- /*
+Enhance as separate pods, like the upstream fleet: wallets -> query ingress ->
+packing router -> workers. Each role follows the publisher on its own and keeps
+its own volume. The query pod keeps the other products.
+*/ -}}
+{{- if include "zecstack.enhanceSplit" . }}
+{{- $name := include "zecstack.name" . }}
+{{- $split := .Values.walletPir.enhanceSplit }}
+{{- $query := .Values.walletPir.query }}
+{{- $tokenSecret := $split.internalTokenSecret | default (printf "%s-pir-enhance-token" $name) }}
+{{- if not $split.internalTokenSecret }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $tokenSecret }}
+---
+# Shared bearer token for the private control and evaluation APIs.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $tokenSecret }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+type: Opaque
+data:
+  token: {{ if $existing }}{{ index $existing.data "token" }}{{ else }}{{ randAlphaNum 48 | b64enc }}{{ end }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-pir-enhance
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+data:
+  {{- range $role := list "worker" "router" "ingress" }}
+  {{ $role }}.json: |
+    {{- include "zecstack.enhanceRoleConfig" (dict "root" $ "role" $role) | nindent 4 }}
+  {{- end }}
+{{- $roles := list
+  (dict "role" "worker" "replicas" (int $split.workers) "peers" (list (dict "name" "evaluation" "port" 8091)) "from" "router")
+  (dict "role" "router" "replicas" 1 "peers" (list (dict "name" "query" "port" 8092) (dict "name" "control" "port" 8093)) "from" "ingress")
+  (dict "role" "ingress" "replicas" 1 "peers" (list (dict "name" "wallet" "port" 8090)) "from" "") }}
+{{- range $r := $roles }}
+{{- $role := $r.role }}
+{{- $app := printf "pir-enhance-%s" $role }}
+{{- $settings := index $split $role }}
+---
+# Headless: stable pod DNS names for peers and Prometheus. A peer reads
+# readiness itself, so unready pods keep their DNS names.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-{{ $app }}
+  labels:
+    {{- include "zecstack.labels" $ | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: {{ $app }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    {{- range $r.peers }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .port }}
+    {{- end }}
+    {{- if $.Values.monitoring.enabled }}
+    - name: metrics
+      port: 9191
+      targetPort: 9191
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-{{ $app }}
+  labels:
+    {{- include "zecstack.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $app }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - {{- if $r.from }}
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pir-enhance-{{ $r.from }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+      {{- end }}
+      ports:
+        {{- range $r.peers }}
+        - protocol: TCP
+          port: {{ .port }}
+        {{- end }}
+    {{- if $.Values.monitoring.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "prometheus.server.matchLabels" $.Subcharts.prometheus | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 9191
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}-{{ $app }}
+  labels:
+    {{- include "zecstack.labels" $ | nindent 4 }}
+spec:
+  serviceName: {{ $name }}-{{ $app }}
+  replicas: {{ $r.replicas }}
+  # Roles wait for each other through readiness, not through pod order.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $app }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $app }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+      annotations:
+        checksum/config: {{ include "zecstack.enhanceRoleConfig" (dict "root" $ "role" $role) | sha256sum }}
+        checksum/launcher: {{ $.Files.Get "files/pir-launch.py" | sha256sum }}
+        checksum/metrics: {{ $.Files.Get "files/pir_metrics.py" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 300
+      {{- include "zecstack.placement" $query.placement | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $role }}
+          image: {{ required "Set walletPir.image.ref" $.Values.walletPir.image.ref | quote }}
+          imagePullPolicy: {{ $.Values.walletPir.image.pullPolicy }}
+          command: [python3, /etc/pir/launch.py, query-server, /etc/pir-enhance/{{ $role }}.json]
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: HOME
+              value: /data
+            - name: RUST_LOG
+              value: info
+            - name: PIR_MINIMUM_FREE_BYTES
+              value: {{ $.Values.walletPir.minimumFreeBytes | int64 | quote }}
+            - name: PIR_WAIT_FOR_PUBLISHER
+              value: {{ $query.useLocalPublisher | quote }}
+            - name: PIR_METRICS
+              value: {{ $.Values.monitoring.enabled | quote }}
+            - name: PIR_METRICS_ROLE
+              value: enhance-{{ $role }}
+            - name: ENHANCE_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $tokenSecret }}
+                  key: token
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            {{- range $r.peers }}
+            - name: {{ .name }}
+              containerPort: {{ .port }}
+            {{- end }}
+            {{- if $.Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 9191
+            {{- end }}
+          readinessProbe:
+            exec:
+              command: [curl, --fail, --silent, --max-time, "4", http://127.0.0.1:18081/ready]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $settings.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: launcher
+              mountPath: /etc/pir
+              readOnly: true
+            - name: config
+              mountPath: /etc/pir-enhance
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if $query.useLocalPublisher }}
+            - name: publisher-ca
+              mountPath: /etc/pir-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: launcher
+          configMap:
+            name: {{ $name }}-pir
+            items:
+              - key: launch.py
+                path: launch.py
+              - key: pir_metrics.py
+                path: pir_metrics.py
+        - name: config
+          configMap:
+            name: {{ $name }}-pir-enhance
+            items:
+              - key: {{ $role }}.json
+                path: {{ $role }}.json
+        - name: tmp
+          emptyDir: {}
+        {{- if $query.useLocalPublisher }}
+        - name: publisher-ca
+          secret:
+            secretName: {{ include "zecstack.publisherSecret" $ }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ $split.storage.className | quote }}
+        resources:
+          requests:
+            storage: {{ $split.storage.size | quote }}
+{{- end }}
+---
+# Wallet entry point for Enhance routes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-pir-enhance
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: pir-enhance-ingress
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: wallet
+      port: 8090
+      targetPort: wallet
+{{- end }}

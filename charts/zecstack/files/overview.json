@@ -2,22 +2,23 @@
   "uid": "zecstack-overview",
   "title": "Zecstack overview",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "tags": [
     "zecstack"
   ],
   "timezone": "browser",
   "refresh": "30s",
   "time": {
-    "from": "now-1h",
+    "from": "now-6h",
     "to": "now"
   },
+  "editable": false,
   "panels": [
     {
       "id": 1,
-      "title": "Scrape health",
-      "type": "stat",
-      "description": "1 means the metrics endpoint is reachable. This is not a wallet RPC readiness check.",
+      "type": "row",
+      "title": "At a glance",
+      "collapsed": false,
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
@@ -25,147 +26,1535 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
-        "h": 8
+        "w": 24,
+        "h": 1
       },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "up{job=~\"ztreamer|zakura\"}",
-          "legendFormat": "{{job}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "panels": []
     },
     {
       "id": 2,
-      "title": "Index height",
+      "title": "Chain tip",
       "type": "stat",
-      "description": "",
+      "description": "Highest block that the node has verified.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 8
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "ztreamer_index_durable_block_height",
-          "legendFormat": "ztreamer"
+          "expr": "max(zcash_chain_verified_block_height)",
+          "legendFormat": ""
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
       "id": 3,
-      "title": "Chain heights",
-      "type": "timeseries",
-      "description": "",
+      "title": "Index lag",
+      "type": "stat",
+      "description": "Blocks that the node has and the ztreamer index does not have yet. Wallets see the index height.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 12,
-        "h": 8
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "{__name__=~\"ztreamer_index_durable_block_height|zcash_chain_verified_block_height\",job=~\"ztreamer|zakura\"}",
-          "legendFormat": "{{job}} / {{__name__}}"
+          "expr": "max(zcash_chain_verified_block_height) - max(ztreamer_index_durable_block_height)",
+          "legendFormat": ""
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
       "id": 4,
-      "title": "Zakura peers",
-      "type": "timeseries",
-      "description": "",
+      "title": "Node behind network",
+      "type": "stat",
+      "description": "The node's estimate of how many blocks the network is ahead.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(sync_estimated_distance_to_tip)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Wallet requests",
+      "type": "stat",
+      "description": "Requests per second through the ingress controller, both nodes. Needs monitoring.traefik.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 8,
-        "w": 12,
-        "h": 8
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "zcash_net_peers{job=~\"ztreamer|zakura\"}",
-          "legendFormat": "{{job}}"
+          "expr": "sum(rate(traefik_service_requests_total{service!~\".*acme-http-solver.*\"}[5m]))",
+          "legendFormat": ""
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "reqps",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
-      "id": 5,
-      "title": "Index write time by stage",
-      "type": "timeseries",
-      "description": "Mean time per write stage over five minutes. Empty while no writes occur.",
+      "id": 6,
+      "title": "Server errors",
+      "type": "stat",
+      "description": "Share of HTTP 5xx responses. A PIR product that is not ready answers 503.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(rate(traefik_service_requests_total{service!~\".*acme-http-solver.*\",code=~\"5..\"}[5m])) / clamp_min(sum(rate(traefik_service_requests_total{service!~\".*acme-http-solver.*\"}[5m])), 1e-9)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Certificate expiry",
+      "type": "stat",
+      "description": "Days until the first public TLS certificate expires. cert-manager renews 30 days before.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min((traefik_tls_certs_not_after - time()) / 86400)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 14
+              },
+              {
+                "color": "green",
+                "value": 25
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "title": "PIR products",
+      "type": "stat",
+      "description": "Wallet-facing readiness of each PIR product. With a split Enhance, the Enhance value is its ingress.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 5,
+        "w": 14,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (product) (pir_product_ready{role=~\"query-server|enhance-ingress\"})",
+          "legendFormat": "{{product}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not ready",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Scrape targets",
+      "type": "stat",
+      "description": "Down means Prometheus cannot read that job's metrics. It is not a wallet readiness check.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 5,
+        "w": 10,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (job) (up)",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Wallet traffic (ingress controller)",
+      "collapsed": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "title": "Requests by service",
+      "type": "timeseries",
+      "description": "One series per Kubernetes Service. *-grpc is lightwalletd gRPC; *-pir-* is PIR.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
         "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by (service) (rate(traefik_service_requests_total{service!~\".*acme-http-solver.*\"}[5m])), \"service\", \"$1\", \"service\", \"(.*)@kubernetes\")",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Responses by status code",
+      "type": "timeseries",
+      "description": "gRPC calls show code 2 here (HTTP/2 success class); the gRPC status is in the stream trailer.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (code) (rate(traefik_service_requests_total{service!~\".*acme-http-solver.*\"}[5m]))",
+          "legendFormat": "{{code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "5.."
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "4.."
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Bytes sent to wallets",
+      "type": "timeseries",
+      "description": "Response bytes per second.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by (service) (rate(traefik_service_responses_bytes_total{service!~\".*acme-http-solver.*\"}[5m])), \"service\", \"$1\", \"service\", \"(.*)@kubernetes\")",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Mean request time",
+      "type": "timeseries",
+      "description": "Mean time from request to the end of the response. Block streams count until the stream ends.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by (service) (rate(traefik_service_request_duration_seconds_sum{service!~\".*acme-http-solver.*\"}[5m])) / sum by (service) (rate(traefik_service_request_duration_seconds_count{service!~\".*acme-http-solver.*\"}[5m])), \"service\", \"$1\", \"service\", \"(.*)@kubernetes\")",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Open connections",
+      "type": "timeseries",
+      "description": "Open client connections per entry point, both nodes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (entrypoint) (traefik_open_connections)",
+          "legendFormat": "{{entrypoint}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "PIR",
+      "collapsed": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "title": "PIR product readiness over time",
+      "type": "state-timeline",
+      "description": "Red: the product refuses wallet requests (503) until its data and authority are fresh.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (product) (pir_product_ready{role=~\"query-server|enhance-ingress\"})",
+          "legendFormat": "{{product}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not ready",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.85,
+        "alignValue": "center",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "Enhance roles",
+      "type": "state-timeline",
+      "description": "Split Enhance only. Ingress needs a ready router; the router needs ready workers.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(pir_ready{job=\"pir-enhance\"}, \"pod\", \"$1\", \"instance\", \".*pir-enhance-([a-z]+-[0-9]+)\\\\..*\")",
+          "legendFormat": "{{pod}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not ready",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.85,
+        "alignValue": "center",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "PIR memory by process (anonymous)",
+      "type": "timeseries",
+      "description": "Resident anonymous memory. File cache is not included; the kernel can reclaim it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role) (pir_cgroup_anon_bytes{job!=\"pir-enhance\"})",
+          "legendFormat": "{{role}}"
+        },
+        {
+          "refId": "B",
+          "expr": "label_replace(pir_cgroup_anon_bytes{job=\"pir-enhance\"}, \"pod\", \"$1\", \"instance\", \".*pir-enhance-([a-z]+-[0-9]+)\\\\..*\")",
+          "legendFormat": "enhance {{pod}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "PIR memory against limit",
+      "type": "timeseries",
+      "description": "Highest container memory use as a share of its limit, including file cache.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (role) (pir_cgroup_memory_bytes / pir_cgroup_memory_limit_bytes)",
+          "legendFormat": "{{role}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "PIR memory-limit kills",
+      "type": "timeseries",
+      "description": "Total kills by the container memory limit since the container started.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 34,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role) (pir_cgroup_oom_kills_total)",
+          "legendFormat": "{{role}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Publisher backfill and chain height",
+      "type": "timeseries",
+      "description": "Publisher journal, node and last publication heights per product.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pir_backfill_height",
+          "legendFormat": "{{product}} journal"
+        },
+        {
+          "refId": "B",
+          "expr": "pir_chain_height",
+          "legendFormat": "{{product}} node"
+        },
+        {
+          "refId": "C",
+          "expr": "pir_publication_height",
+          "legendFormat": "{{product}} published"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Node and index",
+      "collapsed": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "title": "Chain heights",
+      "type": "timeseries",
+      "description": "Verified node height and durable index height.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, node) ({__name__=\"zcash_chain_verified_block_height\",job=~\"ztreamer|zakura\"})",
+          "legendFormat": "{{job}} {{node}}"
+        },
+        {
+          "refId": "B",
+          "expr": "max(ztreamer_index_durable_block_height)",
+          "legendFormat": "ztreamer index"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "title": "Mempool",
+      "type": "timeseries",
+      "description": "Transactions waiting in the node's mempool.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, node) (zcash_mempool_size_transactions)",
+          "legendFormat": "{{job}} {{node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "title": "Peers",
+      "type": "timeseries",
+      "description": "Connected Zcash peers.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, node) (zcash_net_peers{job=~\"ztreamer|zakura\"})",
+          "legendFormat": "{{job}} {{node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "title": "Peer network traffic",
+      "type": "timeseries",
+      "description": "Zcash peer-to-peer bytes per second. Sent is below zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(zcash_net_in_bytes_total[5m]))",
+          "legendFormat": "received"
+        },
+        {
+          "refId": "B",
+          "expr": "-sum(rate(zcash_net_out_bytes_total[5m]))",
+          "legendFormat": "sent"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "title": "Node database size",
+      "type": "timeseries",
+      "description": "Zakura state database size on disk, per node.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 58,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (node) (zakura_state_rocksdb_total_disk_size_bytes)",
+          "legendFormat": "{{node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "title": "Index write time by stage",
+      "type": "timeseries",
+      "description": "Mean ztreamer index write time per stage.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zecstack-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 58,
+        "w": 8,
         "h": 8
       },
       "targets": [
@@ -177,175 +1566,62 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Source throughput",
-      "type": "timeseries",
-      "description": "Historical source reads. Zero after import is normal.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "zecstack-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "rate(ztreamer_pipeline_source_bytes[5m])",
-          "legendFormat": "ztreamer"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps"
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
-      "id": 7,
-      "title": "PIR product readiness",
-      "type": "timeseries",
-      "description": "1 means the upstream product readiness check passed. All enabled query products must be ready before the wallet Service routes traffic.",
+      "id": 30,
+      "type": "row",
+      "title": "Hosts",
+      "collapsed": false,
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 66,
         "w": 24,
-        "h": 8
+        "h": 1
       },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "pir_product_ready",
-          "legendFormat": "{{role}} / {{product}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "panels": []
     },
     {
-      "id": 8,
-      "title": "PIR memory: total and anonymous",
-      "type": "timeseries",
-      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "zecstack-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "pir_cgroup_memory_bytes",
-          "legendFormat": "{{role}} total (includes cache)"
-        },
-        {
-          "refId": "B",
-          "expr": "pir_cgroup_anon_bytes",
-          "legendFormat": "{{role}} anonymous"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 9,
-      "title": "PIR memory-limit kills",
-      "type": "timeseries",
-      "description": "OOM kills in the current container cgroup. This counter resets when Kubernetes replaces the container.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "zecstack-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 32,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "pir_cgroup_oom_kills_total",
-          "legendFormat": "{{role}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 10,
+      "id": 31,
       "title": "Host available memory",
       "type": "timeseries",
-      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "description": "MemAvailable on the node of each PIR process.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 40,
-        "w": 12,
+        "y": 67,
+        "w": 8,
         "h": 8
       },
       "targets": [
@@ -357,30 +1633,45 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
-      "id": 11,
+      "id": 32,
       "title": "PIR disk free space",
       "type": "timeseries",
-      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "description": "Free bytes on the filesystem of each PIR volume.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 40,
-        "w": 12,
+        "x": 8,
+        "y": 67,
+        "w": 8,
         "h": 8
       },
       "targets": [
@@ -392,62 +1683,81 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
-      "id": 12,
-      "title": "Publisher backfill and chain height",
+      "id": 33,
+      "title": "Source throughput",
       "type": "timeseries",
-      "description": "Cgroup usage includes file cache. Compare with container memory limits; this is not process RSS.",
+      "description": "Bytes per second that ztreamer reads from its block source.",
       "datasource": {
         "type": "prometheus",
         "uid": "zecstack-prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 48,
-        "w": 24,
+        "x": 16,
+        "y": 67,
+        "w": 8,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "pir_backfill_height",
-          "legendFormat": "{{product}} journal"
-        },
-        {
-          "refId": "B",
-          "expr": "pir_chain_height",
-          "legendFormat": "chain tip"
-        },
-        {
-          "refId": "C",
-          "expr": "pir_publication_height",
-          "legendFormat": "{{product}} published"
+          "expr": "sum(rate(ztreamer_pipeline_source_bytes[5m]))",
+          "legendFormat": "ztreamer"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "Bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "drawStyle": "line"
+          }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     }
-  ],
-  "editable": false
+  ]
 }

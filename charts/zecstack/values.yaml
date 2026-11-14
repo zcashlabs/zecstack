@@ -70,6 +70,16 @@ snapshot:
 # Installs Prometheus and Grafana together. Services remain cluster-private.
 monitoring:
   enabled: false
+  # Scrape the ingress controller's Prometheus endpoint for wallet traffic
+  # panels: requests, status codes, bytes and certificate expiry. The chart
+  # adds a headless Service in `namespace` that selects the controller pods.
+  # Defaults fit the k3s Traefik.
+  traefik:
+    enabled: false
+    namespace: kube-system
+    selector:
+      app.kubernetes.io/name: traefik
+    port: 9100
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
 # The publisher shares Zakura's pod and authenticated loopback RPC. Query serving
@@ -82,6 +92,21 @@ walletPir:
     pullPolicy: IfNotPresent
   publisher:
     enabled: false
+    # Run the publisher with its own Zakura node (StatefulSet <name>-pir-node)
+    # instead of ztreamer's node. Use it to put the publisher and queries on
+    # one host and ztreamer on another. Works in direct and remote mode. The
+    # node uses `snapshot` and zakura.image.
+    node:
+      enabled: false
+      placement:
+        nodeSelector: {}
+        affinity: {}
+        tolerations: []
+      storage:
+        className: local-path
+        size: 1Ti
+      # Empty: zakura.resources.
+      resources: {}
     # Requires /usr/local/bin/zecstack-bootstrap in the image. Seeds real blocks
     # 0..1 only; the normal publisher then backfills the complete chain.
     bootstrapGenesis: false
@@ -142,6 +167,49 @@ walletPir:
         cpu: "4"
         memory: 10Gi
     config: {}
+  # Run Enhance as separate pods: query ingress, packing router and workers,
+  # as in the upstream fleet. Pods use query.placement, query.useLocalPublisher
+  # and the settings of query.config.enhance; the query pod stops serving
+  # Enhance. Each role rebuilds its data from the publisher.
+  enhanceSplit:
+    enabled: false
+    # Each worker loads every domain below. Two workers: one can restart and
+    # Enhance continues.
+    workers: 2
+    # Domains of the router and workers. A domain holds 1,081,344 records.
+    # Unpublished domains are ignored, so list future domains now. Maximum 5
+    # (a worker refuses a sixth while one domain grows).
+    domains: [0, 1, 2, 3, 4]
+    # Empty: Helm creates a random token and keeps it on upgrade. Otherwise
+    # the name of a Secret with key `token`.
+    internalTokenSecret: ""
+    storage:
+      className: local-path
+      size: 20Gi
+    worker:
+      resources:
+        requests:
+          cpu: "1"
+          memory: 1Gi
+        limits:
+          cpu: "6"
+          memory: 8Gi
+    router:
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: "4"
+          memory: 4Gi
+    ingress:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: "2"
+          memory: 2Gi
 
 # Upstream chart settings. No operator or cluster-wide discovery is required.
 prometheus:
