@@ -13,6 +13,10 @@ remote:
   # Required in remote mode: signed snapshot base URL or replication peer host:port.
   replicateFrom: ""
 host: ""
+
+# Region name. Prometheus adds it as the "region" label to this release's
+# metrics. Empty: the release name. Run one release per region.
+region: ""
 ingress:
   # Disable for private access without public DNS or cert-manager.
   enabled: true
@@ -80,6 +84,13 @@ monitoring:
     selector:
       app.kubernetes.io/name: traefik
     port: 9100
+  # Other region releases in this namespace that this Prometheus scrapes
+  # (ztreamer and Zakura). Each item: release (required), region (default:
+  # release), mode (default: remote).
+  regions: []
+  # In a release without monitoring: the release whose Prometheus scrapes this
+  # release. This turns on the metrics endpoints and lets that Prometheus in.
+  scrapedBy: ""
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
 # The publisher shares Zakura's pod and authenticated loopback RPC. Query serving

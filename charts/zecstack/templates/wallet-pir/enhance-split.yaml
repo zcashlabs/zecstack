@@ -63,7 +63,7 @@ spec:
       port: {{ .port }}
       targetPort: {{ .port }}
     {{- end }}
-    {{- if $.Values.monitoring.enabled }}
+    {{- if include "zecstack.metrics" $ }}
     - name: metrics
       port: 9191
       targetPort: 9191
@@ -94,11 +94,9 @@ spec:
         - protocol: TCP
           port: {{ .port }}
         {{- end }}
-    {{- if $.Values.monitoring.enabled }}
+    {{- if include "zecstack.metrics" $ }}
     - from:
-        - podSelector:
-            matchLabels:
-              {{- include "prometheus.server.matchLabels" $.Subcharts.prometheus | nindent 14 }}
+        {{- include "zecstack.scrapers" $ | nindent 8 }}
       ports:
         - protocol: TCP
           port: 9191
@@ -164,7 +162,7 @@ spec:
             - name: PIR_WAIT_FOR_PUBLISHER
               value: {{ $query.useLocalPublisher | quote }}
             - name: PIR_METRICS
-              value: {{ $.Values.monitoring.enabled | quote }}
+              value: {{ ne (include "zecstack.metrics" $) "" | quote }}
             - name: PIR_METRICS_ROLE
               value: enhance-{{ $role }}
             - name: ENHANCE_INTERNAL_TOKEN
@@ -182,7 +180,7 @@ spec:
             - name: {{ .name }}
               containerPort: {{ .port }}
             {{- end }}
-            {{- if $.Values.monitoring.enabled }}
+            {{- if include "zecstack.metrics" $ }}
             - name: metrics
               containerPort: 9191
             {{- end }}

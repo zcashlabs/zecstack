@@ -64,7 +64,7 @@ spec:
           ports:
             - name: rpc
               containerPort: {{ include "zecstack.rpcPort" . }}
-            {{- if .Values.monitoring.enabled }}
+            {{- if include "zecstack.metrics" . }}
             - name: metrics
               containerPort: 9999
             {{- end }}
@@ -110,8 +110,8 @@ spec:
             - name: PIR_BOOTSTRAP_GENESIS
               value: {{ .Values.walletPir.publisher.bootstrapGenesis | quote }}
             - name: PIR_METRICS
-              value: {{ .Values.monitoring.enabled | quote }}
-          {{- if .Values.monitoring.enabled }}
+              value: {{ ne (include "zecstack.metrics" .) "" | quote }}
+          {{- if include "zecstack.metrics" . }}
           ports:
             - name: pir-metrics
               containerPort: 9190
