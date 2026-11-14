@@ -22,8 +22,9 @@ groups:
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} is {{ $value }} blocks behind the network."}
+      # The durable index trails the node by about 10 blocks by design; wallets see the tip.
       - alert: ZtreamerIndexBehind
-        expr: max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height) > 10
+        expr: max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height) > 30
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "The ztreamer index in {{ $labels.region }} is {{ $value }} blocks behind its node."}
