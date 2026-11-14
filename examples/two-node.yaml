@@ -22,6 +22,9 @@ walletPir:
     placement:
       nodeSelector:
         zecstack-role: query
+  # Optional: run Enhance as separate ingress, router and worker pods.
+  # enhanceSplit:
+  #   enabled: true
 prometheus:
   server:
     nodeSelector:

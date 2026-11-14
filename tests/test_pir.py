@@ -248,7 +248,11 @@ class TwoNodeTests(unittest.TestCase):
         policy = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'].endswith('-zakura'))
         rule = policy['spec']['ingress'][0]
         self.assertEqual(rule['ports'], [{'protocol': 'TCP', 'port': 8443}])
-        self.assertEqual(rule['from'][0]['podSelector']['matchLabels']['app.kubernetes.io/name'], 'pir-query')
+        selector = rule['from'][0]['podSelector']
+        self.assertEqual(selector['matchLabels'], {'app.kubernetes.io/instance': 'trial'})
+        self.assertEqual(selector['matchExpressions'], [{
+            'key': 'app.kubernetes.io/name', 'operator': 'In',
+            'values': ['pir-query', 'pir-enhance-worker', 'pir-enhance-router', 'pir-enhance-ingress']}])
 
     def test_publisher_https_limit_is_configurable(self):
         docs = self.docs('--set', 'walletPir.publisher.https.resources.limits.memory=512Mi')
@@ -284,3 +288,103 @@ class TwoNodeTests(unittest.TestCase):
                     'placement.nodeSelector.zecstack-role=1'):
             with self.subTest(bad=bad):
                 self.assertNotEqual(self.render('--set', bad).returncode, 0)
+
+
+class EnhanceSplitTests(unittest.TestCase):
+    render = TwoNodeTests.render
+    docs = TwoNodeTests.docs
+
+    def split(self, *args):
+        return self.docs('--set', 'walletPir.enhanceSplit.enabled=true', *args)
+
+    def test_roles_follow_the_publisher_and_name_their_peers(self):
+        docs = self.split()
+        cm = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'trial-zecstack-pir-enhance')
+        roles = {k[:-5]: json.loads(v) for k, v in cm['data'].items()}
+        self.assertEqual(set(roles), {'worker', 'router', 'ingress'})
+        origin = 'https://trial-zecstack-pir-publisher.zecstack.svc:8443'
+        for config in roles.values():
+            self.assertEqual(config['management_listen'], '127.0.0.1:18081')
+            self.assertEqual(set(config) - {'management_listen', 'public_listen'}, {'enhance'})
+            sync = config['enhance']['settings']['synchronization']
+            self.assertEqual((sync['publisher_origin'], sync['trusted_ca']), (origin, '/etc/pir-ca/ca.crt'))
+        worker, router, ingress = (roles[r]['enhance']['settings'] for r in ('worker', 'router', 'ingress'))
+        self.assertEqual((worker['role'], worker['listen']), ('worker', '${POD_IP}:8091'))
+        self.assertEqual(worker['synchronization']['shards'], [0, 1, 2, 3, 4])
+        self.assertNotIn('public_listen', roles['worker'])
+        peer = 'http://trial-zecstack-pir-enhance-{0}-{1}.trial-zecstack-pir-enhance-{0}.zecstack.svc:{2}'
+        workers = [peer.format('worker', i, 8091) for i in (0, 1)]
+        self.assertEqual(router['role'], 'packing-router')
+        self.assertEqual(router['synchronization']['workers'], {str(d): workers for d in range(5)})
+        self.assertEqual(ingress['role'], 'query-ingress')
+        self.assertEqual(roles['ingress']['public_listen'], '${POD_IP}:8090')
+        self.assertEqual(ingress['control_listen'], '127.0.0.1:8083')
+        routers = ingress['synchronization']['routers']
+        self.assertEqual(set(routers), {str(d) for d in range(24)})
+        self.assertEqual(routers['7'], [{'control_origin': peer.format('router', 0, 8093),
+                                         'query_origin': peer.format('router', 0, 8092)}])
+        query = json.loads(next(d for d in docs if d['kind'] == 'ConfigMap'
+                                and d['metadata']['name'] == 'trial-zecstack-pir')['data']['query.json'])
+        self.assertNotIn('enhance', query)
+        self.assertTrue(query['status']['enabled'])
+
+    def test_pods_run_on_the_query_node_with_the_shared_token(self):
+        docs = self.split('--set', 'walletPir.enhanceSplit.workers=3')
+        sets = {d['metadata']['name']: d for d in docs if d['kind'] == 'StatefulSet'}
+        replicas = {r: sets['trial-zecstack-pir-enhance-' + r]['spec']['replicas'] for r in ('worker', 'router', 'ingress')}
+        self.assertEqual(replicas, {'worker': 3, 'router': 1, 'ingress': 1})
+        for role in ('worker', 'router', 'ingress'):
+            sts = sets['trial-zecstack-pir-enhance-' + role]
+            pod = sts['spec']['template']['spec']
+            self.assertEqual(pod['nodeSelector'], {'zecstack-role': 'query'})
+            self.assertEqual(sts['spec']['podManagementPolicy'], 'Parallel')
+            env = {e['name']: e for e in pod['containers'][0]['env']}
+            self.assertEqual(env['ENHANCE_INTERNAL_TOKEN']['valueFrom']['secretKeyRef'],
+                             {'name': 'trial-zecstack-pir-enhance-token', 'key': 'token'})
+            self.assertEqual(env['PIR_METRICS_ROLE']['value'], 'enhance-' + role)
+            self.assertIn('/etc/pir-enhance/%s.json' % role, pod['containers'][0]['command'])
+            self.assertIn('http://127.0.0.1:18081/ready', pod['containers'][0]['readinessProbe']['exec']['command'])
+        secrets = [d for d in docs if d['kind'] == 'Secret' and d['metadata']['name'] == 'trial-zecstack-pir-enhance-token']
+        self.assertEqual(len(secrets), 1)
+        self.assertGreaterEqual(len(secrets[0]['data']['token']), 64)
+        docs = self.split('--set', 'walletPir.enhanceSplit.internalTokenSecret=mine')
+        self.assertFalse([d for d in docs if d['kind'] == 'Secret' and 'enhance' in d['metadata']['name']])
+
+    def test_only_peers_reach_private_listeners(self):
+        docs = self.split()
+        policies = {d['metadata']['name']: d['spec']['ingress'] for d in docs if d['kind'] == 'NetworkPolicy'}
+        def rule(role):
+            [only] = policies['trial-zecstack-pir-enhance-' + role]
+            return only.get('from'), [p['port'] for p in only['ports']]
+        source = lambda r: [{'podSelector': {'matchLabels': {
+            'app.kubernetes.io/name': 'pir-enhance-' + r, 'app.kubernetes.io/instance': 'trial'}}}]
+        self.assertEqual(rule('worker'), (source('router'), [8091]))
+        self.assertEqual(rule('router'), (source('ingress'), [8092, 8093]))
+        self.assertEqual(rule('ingress'), (None, [8090]))
+
+    def test_wallets_reach_enhance_through_its_ingress(self):
+        docs = self.split()
+        pir = next(d for d in docs if d['kind'] == 'Ingress' and d['metadata']['name'] == 'trial-zecstack-pir')
+        backends = {p['path']: p['backend']['service']['name'] for p in pir['spec']['rules'][0]['http']['paths']}
+        for path, backend in backends.items():
+            self.assertEqual(backend, 'trial-zecstack-pir-enhance' if 'enhance' in path else 'trial-zecstack-pir-query', path)
+        service = next(d for d in docs if d['kind'] == 'Service' and d['metadata']['name'] == 'trial-zecstack-pir-enhance')
+        self.assertEqual(service['spec']['selector']['app.kubernetes.io/name'], 'pir-enhance-ingress')
+
+    def test_monitoring_scrapes_each_role(self):
+        docs = self.split('--set', 'monitoring.enabled=true')
+        prom = next(d for d in docs if d['kind'] == 'ConfigMap' and 'prometheus.yml' in (d.get('data') or {}))
+        jobs = {j['job_name']: j for j in yaml.safe_load(prom['data']['prometheus.yml'])['scrape_configs']}
+        self.assertEqual(jobs['pir-enhance']['static_configs'][0]['targets'], [
+            'trial-zecstack-pir-enhance-worker-0.trial-zecstack-pir-enhance-worker:9191',
+            'trial-zecstack-pir-enhance-worker-1.trial-zecstack-pir-enhance-worker:9191',
+            'trial-zecstack-pir-enhance-router-0.trial-zecstack-pir-enhance-router:9191',
+            'trial-zecstack-pir-enhance-ingress-0.trial-zecstack-pir-enhance-ingress:9191'])
+
+    def test_bad_split_settings_fail(self):
+        for bad in ('walletPir.enhanceSplit.domains={0,1,2,3,4,5}',
+                    'walletPir.enhanceSplit.domains={24}',
+                    'walletPir.enhanceSplit.workers=0',
+                    'walletPir.query.config.enhance.enabled=false'):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.render('--set', 'walletPir.enhanceSplit.enabled=true', '--set', bad).returncode, 0)

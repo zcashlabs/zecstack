@@ -15,8 +15,11 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: pir-query
-              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [pir-query, pir-enhance-worker, pir-enhance-router, pir-enhance-ingress]
       ports:
         - protocol: TCP
           port: 8443
