@@ -1,6 +1,6 @@
 # Development
 
-Use Make, Python 3.11 or later, and Helm 3 or later. Put `helm` on `PATH`.
+Use Make, Python 3.14 or later (the snapshot tests use zstd in tarfile), and Helm 3 or later. Put `helm` on `PATH`.
 
 ```sh
 python3 -m venv .venv
