@@ -70,6 +70,16 @@ snapshot:
 # Installs Prometheus and Grafana together. Services remain cluster-private.
 monitoring:
   enabled: false
+  # Scrape the ingress controller's Prometheus endpoint for wallet traffic
+  # panels: requests, status codes, bytes and certificate expiry. The chart
+  # adds a headless Service in `namespace` that selects the controller pods.
+  # Defaults fit the k3s Traefik.
+  traefik:
+    enabled: false
+    namespace: kube-system
+    selector:
+      app.kubernetes.io/name: traefik
+    port: 9100
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
 # The publisher shares Zakura's pod and authenticated loopback RPC. Query serving

@@ -33,6 +33,13 @@ data:
               {{- end }}
               {{- end }}
     {{- end }}
+    {{- if .Values.monitoring.traefik.enabled }}
+      - job_name: traefik
+        dns_sd_configs:
+          - names: ["{{ include "zecstack.name" . }}-traefik-metrics.{{ .Values.monitoring.traefik.namespace }}.svc.cluster.local"]
+            type: A
+            port: {{ .Values.monitoring.traefik.port }}
+    {{- end }}
     {{- if .Values.walletPir.publisher.enabled }}
       - job_name: pir-publisher
         static_configs:

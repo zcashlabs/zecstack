@@ -1,0 +1,19 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.traefik.enabled }}
+# Headless: Prometheus finds every ingress controller pod by DNS, one target
+# per node. No Kubernetes API access is needed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" . }}-traefik-metrics
+  namespace: {{ .Values.monitoring.traefik.namespace }}
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- toYaml .Values.monitoring.traefik.selector | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ .Values.monitoring.traefik.port }}
+      targetPort: {{ .Values.monitoring.traefik.port }}
+{{- end }}
