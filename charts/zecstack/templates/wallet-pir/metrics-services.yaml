@@ -1,4 +1,4 @@
-{{- if .Values.monitoring.enabled }}
+{{- if include "zecstack.metrics" . }}
 {{- range $role := list "publisher" "query" }}
 {{- if (index $.Values.walletPir $role).enabled }}
 ---

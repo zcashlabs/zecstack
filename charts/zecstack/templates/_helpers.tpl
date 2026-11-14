@@ -49,3 +49,28 @@ the query server mounts on the same handlers. Private paths use neither. */}}
         name: wallet
 {{- end }}
 {{- end -}}
+
+{{/* Region label of this release's metrics. Default: the release name. */}}
+{{- define "zecstack.region" -}}
+{{- .Values.region | default .Release.Name -}}
+{{- end -}}
+
+{{/* "true" when metrics endpoints are on: this release runs Prometheus, or
+monitoring.scrapedBy names the release whose Prometheus scrapes it. */}}
+{{- define "zecstack.metrics" -}}
+{{- if or .Values.monitoring.enabled .Values.monitoring.scrapedBy }}true{{ end -}}
+{{- end -}}
+
+{{/* NetworkPolicy peers: each Prometheus server that may scrape this release. */}}
+{{- define "zecstack.scrapers" -}}
+{{- $releases := list -}}
+{{- if .Values.monitoring.enabled }}{{ $releases = append $releases .Release.Name }}{{ end -}}
+{{- with .Values.monitoring.scrapedBy }}{{ $releases = append $releases . }}{{ end -}}
+{{- range $releases | uniq }}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/component: server
+      app.kubernetes.io/name: prometheus
+      app.kubernetes.io/instance: {{ . }}
+{{- end }}
+{{- end -}}
