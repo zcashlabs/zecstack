@@ -348,6 +348,7 @@ class AlertTests(unittest.TestCase):
         maps = {d["metadata"]["name"]: d["data"] for d in docs if d["kind"] == "ConfigMap"}
         prometheus = yaml.safe_load(maps["fra-zecstack-prometheus"]["prometheus.yml"])
         self.assertEqual(prometheus["rule_files"], ["/etc/config/alerts.yml"])
+        self.assertEqual(prometheus["global"]["external_labels"], {"deployment": "zecstack"})
         self.assertEqual(prometheus["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"],
                          ["fra-alertmanager:9093"])
         rules = yaml.safe_load(maps["fra-zecstack-prometheus"]["alerts.yml"])["groups"][0]["rules"]
@@ -356,6 +357,7 @@ class AlertTests(unittest.TestCase):
         self.assertTrue(all(r["labels"]["severity"] in ("warning", "critical") for r in rules))
         receiver = yaml.safe_load(maps["fra-alertmanager"]["alertmanager.yml"])["receivers"][0]
         self.assertEqual(receiver["slack_configs"][0]["api_url_file"], "/etc/alertmanager/slack/url")
+        self.assertIn("CommonLabels.deployment", receiver["slack_configs"][0]["title"])
         self.assertNotIn("hooks.slack.com", result.stdout)
         alertmanager = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "fra-alertmanager")
         volume = next(v for v in alertmanager["spec"]["template"]["spec"]["volumes"] if v["name"] == "slack")

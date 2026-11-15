@@ -98,6 +98,9 @@ monitoring:
   # Without the Secret, Alertmanager runs and its Slack sends fail.
   alerts:
     enabled: false
+    # Name of this deployment in each alert (the Prometheus external label
+    # "deployment"). Slack messages show it in the title.
+    deployment: zecstack
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
 # The publisher shares Zakura's pod and authenticated loopback RPC. Query serving
@@ -243,8 +246,8 @@ prometheus:
           slack_configs:
             - api_url_file: /etc/alertmanager/slack/url
               send_resolved: true
-              title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
-              text: "{{ range .Alerts }}{{ .Annotations.summary }}\n{{ end }}"
+              title: '[{{ .Status | toUpper }}] {{ .CommonLabels.deployment }}: {{ .CommonLabels.alertname }}'
+              text: "Deployment: {{ .CommonLabels.deployment }}\n{{ range .Alerts }}{{ .Annotations.summary }}\n{{ end }}"
   kube-state-metrics:
     enabled: false
   prometheus-node-exporter:

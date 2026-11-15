@@ -310,6 +310,10 @@
           "properties": {
             "enabled": {
               "type": "boolean"
+            },
+            "deployment": {
+              "type": "string",
+              "minLength": 1
             }
           }
         }
