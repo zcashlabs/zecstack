@@ -2,7 +2,7 @@ HELM ?= helm
 PYTHON ?= python3
 CHART := charts/zecstack
 
-.PHONY: deps test lint check package
+.PHONY: deps test lint check package dashboard
 
 deps:
 	$(HELM) repo add prometheus-community https://prometheus-community.github.io/helm-charts
@@ -19,3 +19,6 @@ check: lint test
 
 package:
 	$(HELM) package $(CHART) --destination dist
+
+dashboard:
+	$(PYTHON) tools/dashboard.py $(CHART)/files/overview.json
