@@ -1,9 +1,65 @@
-{{- if and .Values.ingress.enabled .Values.failover.release }}
+{{- if and .Values.ingress.enabled .Values.failover.enabled }}
 {{- $name := include "zecstack.name" . }}
 {{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
 {{- $rules := list }}
 {{- range $hosts }}{{ $rules = append $rules (printf "Host(`%s`)" .) }}{{ end }}
-# Wallet gRPC: this release's ztreamer while /health passes, else the fallback.
+# Each node runs Traefik and sees the routes of all releases. A shared name
+# (hosts) is in several releases, so Traefik can use any release's route.
+# These Services make the route the same on each node:
+# - <name>-node: the ztreamer on the node that got the request.
+# - <name>-any: a ready ztreamer of any release.
+# The ztreamer pods of all releases have app.kubernetes.io/name=zecstack.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-node
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: h2c
+    # Use the ClusterIP, so that the Local traffic policy applies.
+    traefik.ingress.kubernetes.io/service.nativelb: "true"
+spec:
+  type: ClusterIP
+  internalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: zecstack
+  ports:
+    - name: grpc
+      port: 9067
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-any
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: zecstack
+  ports:
+    - name: grpc
+      port: 9067
+      targetPort: grpc
+---
+# Traefik health-checks only ExternalName Services. Traefik must allow them.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-local
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s-node.%s.svc.%s" $name .Release.Namespace .Values.failover.clusterDomain }}
+  ports:
+    - name: grpc
+      port: 9067
+---
+# Wallet gRPC: the ztreamer on this node while /health passes, else a ready
+# ztreamer on another node.
 apiVersion: traefik.io/v1alpha1
 kind: TraefikService
 metadata:
@@ -12,20 +68,23 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 spec:
   failover:
+    # Required by the CRD. Keep it without status codes: with status codes,
+    # Traefik wraps the response and drops the gRPC trailers.
+    errors: {}
     service:
-      name: {{ $name }}
+      name: {{ $name }}-local
       port: 9067
       scheme: h2c
-      # The ClusterIP is the one server. No ready endpoint: the check fails.
-      nativeLB: true
+      # No ready ztreamer on this node: the connection fails and so does the check.
       healthCheck:
         path: /health
         interval: {{ .Values.failover.interval }}
         timeout: {{ .Values.failover.timeout }}
     fallback:
-      name: {{ printf "%s-zecstack" .Values.failover.release }}
+      name: {{ $name }}-any
       port: 9067
       scheme: h2c
+      # The ClusterIP sends only to ready endpoints.
       nativeLB: true
 ---
 apiVersion: traefik.io/v1alpha1

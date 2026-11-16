@@ -36,14 +36,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "release",
+        "enabled",
         "interval",
-        "timeout"
+        "timeout",
+        "clusterDomain"
       ],
       "properties": {
-        "release": {
-          "type": "string",
-          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+        "enabled": {
+          "type": "boolean"
         },
         "interval": {
           "type": "string",
@@ -52,6 +52,10 @@
         "timeout": {
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m)$"
+        },
+        "clusterDomain": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

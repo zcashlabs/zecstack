@@ -3,7 +3,9 @@
 {{- $pir := or .Values.walletPir.query.enabled .Values.walletPir.remote.release }}
 {{- $pirHost := .Values.walletPir.query.host }}
 {{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
-{{- $failover := .Values.failover.release }}
+{{- $failover := .Values.failover.enabled }}
+{{- $health := $name }}
+{{- if $failover }}{{ $health = printf "%s-node" $name }}{{ end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -38,12 +40,13 @@ spec:
           {{- end }}
           # Basic health of this region: ztreamer answers any HTTP/2 request
           # with 200. Traefik gives 503 when ztreamer has no ready endpoint.
-          # Always this release's ztreamer, never a fallback region.
+          # Never a fallback region. With failover: the ztreamer on the node
+          # that got the request, also for a shared name.
           - path: /health
             pathType: Exact
             backend:
               service:
-                name: {{ $name }}
+                name: {{ $health }}
                 port:
                   name: grpc
           {{- if and $pir (not $pirHost) }}

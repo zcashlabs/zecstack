@@ -308,14 +308,24 @@ class HostTests(unittest.TestCase):
 
 
 class FailoverTests(unittest.TestCase):
-    def test_wallet_grpc_fails_over_but_health_stays_local(self):
-        result = render("failover.release=eu", "hosts={rpc.example.com}", release="ap")
+    def test_wallet_grpc_prefers_the_node_and_fails_over_to_any_region(self):
+        result = render("failover.enabled=true", "hosts={rpc.example.com}", release="ap")
         self.assertEqual(result.returncode, 0, result.stderr)
         docs = [d for d in yaml.safe_load_all(result.stdout) if d]
-        service = next(d for d in docs if d["kind"] == "TraefikService")
-        failover = service["spec"]["failover"]
-        self.assertEqual((failover["service"]["name"], failover["fallback"]["name"]), ("ap-zecstack", "eu-zecstack"))
+        services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
+        # The node and any Services select the ztreamers of all releases.
+        for name in ("ap-zecstack-node", "ap-zecstack-any"):
+            self.assertEqual(services[name]["spec"]["selector"], {"app.kubernetes.io/name": "zecstack"})
+        self.assertEqual(services["ap-zecstack-node"]["spec"]["internalTrafficPolicy"], "Local")
+        self.assertEqual(services["ap-zecstack-node"]["metadata"]["annotations"]["traefik.ingress.kubernetes.io/service.nativelb"], "true")
+        self.assertNotIn("internalTrafficPolicy", services["ap-zecstack-any"]["spec"])
+        self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local")
+        failover = next(d for d in docs if d["kind"] == "TraefikService")["spec"]["failover"]
+        self.assertEqual(failover["service"]["name"], "ap-zecstack-local")
         self.assertEqual(failover["service"]["healthCheck"]["path"], "/health")
+        self.assertEqual(failover["fallback"]["name"], "ap-zecstack-any")
+        self.assertTrue(failover["fallback"]["nativeLB"])
+        self.assertEqual(failover["errors"], {})
         self.assertEqual({failover["service"]["scheme"], failover["fallback"]["scheme"]}, {"h2c"})
         route = next(d for d in docs if d["kind"] == "IngressRoute")["spec"]
         self.assertEqual(route["routes"][0]["match"],
@@ -324,17 +334,21 @@ class FailoverTests(unittest.TestCase):
         self.assertEqual(route["routes"][0]["services"], [{"name": "ap-zecstack-grpc", "kind": "TraefikService"}])
         certificate = next(d for d in docs if d["kind"] == "Certificate")
         self.assertEqual(route["tls"]["secretName"], certificate["spec"]["secretName"])
+        # Health is the ztreamer on the node, never another region.
         ingress = next(d for d in docs if d["kind"] == "Ingress")
         for rule in ingress["spec"]["rules"]:
             self.assertEqual([(p["path"], p["backend"]["service"]["name"]) for p in rule["http"]["paths"]],
-                             [("/health", "ap-zecstack")])
+                             [("/health", "ap-zecstack-node")])
 
     def test_no_failover_objects_by_default(self):
         result = render()
         self.assertEqual(result.returncode, 0, result.stderr)
-        kinds = {d["kind"] for d in yaml.safe_load_all(result.stdout) if d}
-        self.assertFalse(kinds & {"TraefikService", "IngressRoute"})
-        self.assertNotEqual(render("failover.release=EU").returncode, 0)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        self.assertFalse({d["kind"] for d in docs} & {"TraefikService", "IngressRoute"})
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        health = [p for p in ingress["spec"]["rules"][0]["http"]["paths"] if p["path"] == "/health"]
+        self.assertEqual(health[0]["backend"]["service"]["name"], "zecstack-zecstack")
+        self.assertNotEqual(render("failover.enabled=yes").returncode, 0)
 
 
 class DnsSolverTests(unittest.TestCase):
