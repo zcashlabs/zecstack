@@ -17,6 +17,15 @@ host: ""
 # sends to several regions. One certificate covers host and hosts.
 hosts: []
 
+# Wallet gRPC failover to another region's ztreamer (Traefik). Traefik checks
+# this release's ztreamer at /health. When the check fails, Traefik sends wallet
+# gRPC to the ztreamer of failover.release. /health itself stays local.
+failover:
+  # Release in this namespace to use as the fallback, for example eu. Empty: off.
+  release: ""
+  interval: 5s
+  timeout: 3s
+
 # Region name. Prometheus adds it as the "region" label to this release's
 # metrics. Empty: the release name. Run one release per region.
 region: ""

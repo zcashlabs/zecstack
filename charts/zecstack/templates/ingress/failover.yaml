@@ -1,0 +1,48 @@
+{{- if and .Values.ingress.enabled .Values.failover.release }}
+{{- $name := include "zecstack.name" . }}
+{{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
+{{- $rules := list }}
+{{- range $hosts }}{{ $rules = append $rules (printf "Host(`%s`)" .) }}{{ end }}
+# Wallet gRPC: this release's ztreamer while /health passes, else the fallback.
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: {{ $name }}-grpc
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  failover:
+    service:
+      name: {{ $name }}
+      port: 9067
+      scheme: h2c
+      # The ClusterIP is the one server. No ready endpoint: the check fails.
+      nativeLB: true
+      healthCheck:
+        path: /health
+        interval: {{ .Values.failover.interval }}
+        timeout: {{ .Values.failover.timeout }}
+    fallback:
+      name: {{ printf "%s-zecstack" .Values.failover.release }}
+      port: 9067
+      scheme: h2c
+      nativeLB: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-grpc
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    # Expose wallet RPCs only; Replicator shares the backend listener.
+    - match: ({{ join " || " $rules }}) && PathPrefix(`/cash.z.wallet.sdk.rpc.CompactTxStreamer/`)
+      kind: Rule
+      services:
+        - name: {{ $name }}-grpc
+          kind: TraefikService
+  tls:
+    secretName: {{ $name }}-tls-{{ .Values.acme.environment }}
+{{- end }}

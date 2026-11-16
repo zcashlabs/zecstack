@@ -3,6 +3,7 @@
 {{- $pir := or .Values.walletPir.query.enabled .Values.walletPir.remote.release }}
 {{- $pirHost := .Values.walletPir.query.host }}
 {{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
+{{- $failover := .Values.failover.release }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -25,6 +26,7 @@ spec:
     - host: {{ . | quote }}
       http:
         paths:
+          {{- if not $failover }}
           # Expose wallet RPCs only; Replicator shares the backend listener.
           - path: /cash.z.wallet.sdk.rpc.CompactTxStreamer/
             pathType: Prefix
@@ -33,6 +35,7 @@ spec:
                 name: {{ $name }}
                 port:
                   name: grpc
+          {{- end }}
           # Basic health of this region: ztreamer answers any HTTP/2 request
           # with 200. Traefik gives 503 when ztreamer has no ready endpoint.
           # Always this release's ztreamer, never a fallback region.

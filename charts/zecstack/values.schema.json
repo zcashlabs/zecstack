@@ -32,6 +32,29 @@
       },
       "uniqueItems": true
     },
+    "failover": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release",
+        "interval",
+        "timeout"
+      ],
+      "properties": {
+        "release": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+        },
+        "interval": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m)$"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m)$"
+        }
+      }
+    },
     "region": {
       "type": "string",
       "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",

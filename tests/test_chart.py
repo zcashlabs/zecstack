@@ -307,6 +307,36 @@ class HostTests(unittest.TestCase):
                 self.assertNotEqual(render(override).returncode, 0)
 
 
+class FailoverTests(unittest.TestCase):
+    def test_wallet_grpc_fails_over_but_health_stays_local(self):
+        result = render("failover.release=eu", "hosts={rpc.example.com}", release="ap")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        service = next(d for d in docs if d["kind"] == "TraefikService")
+        failover = service["spec"]["failover"]
+        self.assertEqual((failover["service"]["name"], failover["fallback"]["name"]), ("ap-zecstack", "eu-zecstack"))
+        self.assertEqual(failover["service"]["healthCheck"]["path"], "/health")
+        self.assertEqual({failover["service"]["scheme"], failover["fallback"]["scheme"]}, {"h2c"})
+        route = next(d for d in docs if d["kind"] == "IngressRoute")["spec"]
+        self.assertEqual(route["routes"][0]["match"],
+                         "(Host(`lightwallet.example.com`) || Host(`rpc.example.com`)) && "
+                         "PathPrefix(`/cash.z.wallet.sdk.rpc.CompactTxStreamer/`)")
+        self.assertEqual(route["routes"][0]["services"], [{"name": "ap-zecstack-grpc", "kind": "TraefikService"}])
+        certificate = next(d for d in docs if d["kind"] == "Certificate")
+        self.assertEqual(route["tls"]["secretName"], certificate["spec"]["secretName"])
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        for rule in ingress["spec"]["rules"]:
+            self.assertEqual([(p["path"], p["backend"]["service"]["name"]) for p in rule["http"]["paths"]],
+                             [("/health", "ap-zecstack")])
+
+    def test_no_failover_objects_by_default(self):
+        result = render()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        kinds = {d["kind"] for d in yaml.safe_load_all(result.stdout) if d}
+        self.assertFalse(kinds & {"TraefikService", "IngressRoute"})
+        self.assertNotEqual(render("failover.release=EU").returncode, 0)
+
+
 class DnsSolverTests(unittest.TestCase):
     def test_cloudflare_solver_reads_the_token_from_a_secret(self):
         result = render("acme.solver=cloudflare")
