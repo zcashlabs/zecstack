@@ -22,6 +22,17 @@ data:
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-query-metrics:9191"]
     {{- end }}
+    {{- if include "zecstack.enhanceSplit" . }}
+    {{- $name := include "zecstack.name" . }}
+      - job_name: pir-enhance
+        static_configs:
+          - targets:
+              {{- range $r := list (dict "role" "worker" "n" (int .Values.walletPir.enhanceSplit.workers)) (dict "role" "router" "n" 1) (dict "role" "ingress" "n" 1) }}
+              {{- range $i := until $r.n }}
+              - "{{ $name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $name }}-pir-enhance-{{ $r.role }}:9191"
+              {{- end }}
+              {{- end }}
+    {{- end }}
     {{- if .Values.walletPir.publisher.enabled }}
       - job_name: pir-publisher
         static_configs:

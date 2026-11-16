@@ -420,6 +420,65 @@
         "minimumFreeBytes": {
           "type": "integer",
           "minimum": 0
+        },
+        "enhanceSplit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "workers",
+            "domains",
+            "internalTokenSecret",
+            "storage",
+            "worker",
+            "router",
+            "ingress"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "workers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "domains": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 23
+              }
+            },
+            "internalTokenSecret": {
+              "type": "string"
+            },
+            "storage": {
+              "$ref": "#/properties/zakura/properties/storage"
+            },
+            "worker": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "resources"
+              ],
+              "properties": {
+                "resources": {
+                  "type": "object"
+                }
+              }
+            },
+            "router": {
+              "$ref": "#/properties/walletPir/properties/enhanceSplit/properties/worker"
+            },
+            "ingress": {
+              "$ref": "#/properties/walletPir/properties/enhanceSplit/properties/worker"
+            }
+          }
         }
       }
     },

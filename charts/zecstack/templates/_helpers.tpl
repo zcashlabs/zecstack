@@ -38,12 +38,13 @@ tolerations:
 {{/* Public PIR wallet routes: canonical prefixes, then the legacy aliases that
 the query server mounts on the same handlers. Private paths use neither. */}}
 {{- define "zecstack.pirPaths" -}}
+{{- $split := include "zecstack.enhanceSplit" . }}
 {{- range list "/enhance/v1/" "/status/v1/" "/transparent/v1/" "/receiver/v1/" "/v1/enhance/" "/v1/status/" "/v2/" "/v1/receiver/" }}
 - path: {{ . }}
   pathType: Prefix
   backend:
     service:
-      name: {{ include "zecstack.name" $ }}-pir-query
+      name: {{ include "zecstack.name" $ }}-{{ if and $split (contains "enhance" .) }}pir-enhance{{ else }}pir-query{{ end }}
       port:
         name: wallet
 {{- end }}

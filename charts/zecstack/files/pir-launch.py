@@ -129,7 +129,8 @@ def main():
                 if product in enabled and listen:
                     progress[product] = "http://" + listen + "/v1/status"
         start(os.environ["POD_IP"], 9190 if role == "publisher" else 9191,
-              role, "http://" + config["management_listen"], enabled, progress)
+              os.environ.get("PIR_METRICS_ROLE", role), "http://" + config["management_listen"],
+              enabled, progress)
     if role == "publisher":
         cookie = config.get("chain", {}).get("rpc_cookie")
         while cookie and not Path(cookie).is_file():
