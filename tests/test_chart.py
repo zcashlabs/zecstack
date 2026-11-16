@@ -10,13 +10,15 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def render(*overrides, defaults=False, release="zecstack", remote=False):
+def render(*overrides, defaults=False, release="zecstack", remote=False, files=()):
     command = ["helm", "template", release, str(ROOT / "charts/zecstack"),
                "--namespace", "zecstack"]
     if not defaults:
         command += ["-f", str(ROOT / "examples/single-node.yaml")]
     if remote:
         command += ["-f", str(ROOT / "examples/remote.yaml")]
+    for name in files:
+        command += ["-f", str(ROOT / "examples" / name)]
     for override in overrides:
         command += ["--set", override]
     return subprocess.run(command, capture_output=True, text=True, check=False)
@@ -303,6 +305,37 @@ class HostTests(unittest.TestCase):
         for override in ("hosts={a.example.com,a.example.com}", "hosts[0]="):
             with self.subTest(override=override):
                 self.assertNotEqual(render(override).returncode, 0)
+
+
+class RemotePirTests(unittest.TestCase):
+    def test_region_without_pir_routes_pir_to_another_release(self):
+        result = render("walletPir.remote.release=eu", "walletPir.remote.enhanceSplit=true",
+                        "hosts={rpc.example.com}", release="ap")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        self.assertFalse([d for d in docs if "pir" in d["metadata"]["name"]])
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        for rule in ingress["spec"]["rules"]:
+            backends = {p["path"]: p["backend"]["service"]["name"] for p in rule["http"]["paths"]}
+            self.assertEqual(backends["/cash.z.wallet.sdk.rpc.CompactTxStreamer/"], "ap-zecstack")
+            self.assertEqual(backends["/enhance/v1/"], "eu-zecstack-pir-enhance")
+            self.assertEqual(backends["/v1/enhance/"], "eu-zecstack-pir-enhance")
+            self.assertEqual(backends["/status/v1/"], "eu-zecstack-pir-query")
+            self.assertEqual(len(backends), 10)
+
+    def test_remote_pir_without_split_uses_the_query_service(self):
+        result = render("walletPir.remote.release=eu", release="ap")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ingress = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "Ingress")
+        names = {p["backend"]["service"]["name"] for p in ingress["spec"]["rules"][0]["http"]["paths"]}
+        self.assertEqual(names, {"ap-zecstack", "eu-zecstack-pir-query"})
+
+    def test_bad_remote_pir_settings_fail(self):
+        self.assertNotEqual(render("walletPir.remote.release=Bad_Name").returncode, 0)
+        self.assertEqual(render(files=["wallet-pir.yaml"]).returncode, 0)
+        result = render("walletPir.remote.release=eu", files=["wallet-pir.yaml"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("remote/release", result.stderr)
 
 
 class RegionTests(unittest.TestCase):

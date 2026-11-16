@@ -146,6 +146,13 @@ walletPir:
         cpu: "4"
         memory: 8Gi
     config: {}
+  # PIR routes on this release's hosts, served by the PIR Services of another
+  # release in this namespace. Use in a region without PIR. Not with query.
+  remote:
+    # Release that runs PIR query, for example eu. Empty: off.
+    release: ""
+    # true: that release runs walletPir.enhanceSplit (Enhance has its own Service).
+    enhanceSplit: false
   query:
     enabled: false
     replicas: 1

@@ -572,6 +572,23 @@
               "$ref": "#/properties/walletPir/properties/enhanceSplit/properties/worker"
             }
           }
+        },
+        "remote": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "release",
+            "enhanceSplit"
+          ],
+          "properties": {
+            "release": {
+              "type": "string",
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+            },
+            "enhanceSplit": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -799,6 +816,38 @@
                 "properties": {
                   "enabled": {
                     "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "query": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "walletPir": {
+            "properties": {
+              "remote": {
+                "properties": {
+                  "release": {
+                    "maxLength": 0
                   }
                 }
               }

@@ -36,15 +36,22 @@ tolerations:
 {{- end -}}
 
 {{/* Public PIR wallet routes: canonical prefixes, then the legacy aliases that
-the query server mounts on the same handlers. Private paths use neither. */}}
+the query server mounts on the same handlers. Private paths use neither. The
+Services are this release's, or those of walletPir.remote.release. */}}
 {{- define "zecstack.pirPaths" -}}
+{{- $remote := .Values.walletPir.remote.release }}
+{{- $target := include "zecstack.name" . }}
 {{- $split := include "zecstack.enhanceSplit" . }}
+{{- if and (not .Values.walletPir.query.enabled) $remote }}
+{{- $target = printf "%s-zecstack" $remote }}
+{{- $split = .Values.walletPir.remote.enhanceSplit }}
+{{- end }}
 {{- range list "/enhance/v1/" "/status/v1/" "/transparent/v1/" "/receiver/v1/" "/v1/enhance/" "/v1/status/" "/v2/" "/v1/receiver/" }}
 - path: {{ . }}
   pathType: Prefix
   backend:
     service:
-      name: {{ include "zecstack.name" $ }}-{{ if and $split (contains "enhance" .) }}pir-enhance{{ else }}pir-query{{ end }}
+      name: {{ $target }}-{{ if and $split (contains "enhance" .) }}pir-enhance{{ else }}pir-query{{ end }}
       port:
         name: wallet
 {{- end }}
