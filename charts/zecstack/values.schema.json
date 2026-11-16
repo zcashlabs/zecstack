@@ -59,6 +59,15 @@
         }
       }
     },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "maxTipAge"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "maxTipAge": {"type": "integer", "minimum": 1}
+      }
+    },
     "region": {
       "type": "string",
       "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",

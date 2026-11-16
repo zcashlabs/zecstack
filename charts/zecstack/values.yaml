@@ -32,6 +32,18 @@ failover:
   timeout: 3s
   clusterDomain: cluster.local
 
+# ztreamer freshness. ztreamer's gRPC health (grpc.health.v1) is NOT_SERVING
+# when the header time of its newest served block is older than maxTipAge, or
+# when it cannot reach the node. The readiness probe reads that health, so a
+# lagging tip removes ztreamer from its Services: /health fails and failover
+# starts. Needs a ztreamer with --max-tip-age (ztreamer commit caddeae or later).
+# A StatefulSet does not roll an unready pod. To change settings while ztreamer
+# is not ready, apply Helm, then delete the pod.
+freshness:
+  enabled: false
+  # Seconds. Zcash blocks come every 75 s on average.
+  maxTipAge: 300
+
 # Region name. Prometheus adds it as the "region" label to this release's
 # metrics. Empty: the release name. Run one release per region.
 region: ""

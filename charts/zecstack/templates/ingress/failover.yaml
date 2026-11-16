@@ -16,10 +16,6 @@ metadata:
   name: {{ $name }}-node
   labels:
     {{- include "zecstack.labels" . | nindent 4 }}
-  annotations:
-    traefik.ingress.kubernetes.io/service.serversscheme: h2c
-    # Use the ClusterIP, so that the Local traffic policy applies.
-    traefik.ingress.kubernetes.io/service.nativelb: "true"
 spec:
   type: ClusterIP
   internalTrafficPolicy: Local
@@ -88,6 +84,42 @@ spec:
       # The ClusterIP sends only to ready endpoints.
       nativeLB: true
 ---
+# No selector, no endpoints: Traefik answers 503 (allowEmptyServices).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-down
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: grpc
+      port: 9067
+---
+# /health: 200 from the ztreamer on this node while its check passes, else 503.
+# The ztreamer pod is not ready when it is down or (freshness) Zakura lags.
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: {{ $name }}-health
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  failover:
+    errors: {}
+    service:
+      name: {{ $name }}-local
+      port: 9067
+      scheme: h2c
+      healthCheck:
+        path: /health
+        interval: {{ .Values.failover.interval }}
+        timeout: {{ .Values.failover.timeout }}
+    fallback:
+      name: {{ $name }}-down
+      port: 9067
+---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -102,6 +134,11 @@ spec:
       kind: Rule
       services:
         - name: {{ $name }}-grpc
+          kind: TraefikService
+    - match: ({{ join " || " $rules }}) && Path(`/health`)
+      kind: Rule
+      services:
+        - name: {{ $name }}-health
           kind: TraefikService
   tls:
     secretName: {{ $name }}-tls-{{ .Values.acme.environment }}

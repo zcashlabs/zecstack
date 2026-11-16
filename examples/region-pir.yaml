@@ -15,6 +15,9 @@ acme:
 # Wallet gRPC goes to another region when the ztreamer on this node fails.
 failover:
   enabled: true
+# ztreamer is not ready while its served tip is old (gRPC health).
+freshness:
+  enabled: true
 placement:
   nodeSelector:
     zecstack-region: eu

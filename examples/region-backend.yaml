@@ -13,6 +13,9 @@ acme:
 # Wallet gRPC goes to another region when the ztreamer on this node fails.
 failover:
   enabled: true
+# ztreamer is not ready while its served tip is old (gRPC health).
+freshness:
+  enabled: true
 # PIR paths on this region's hosts go to the PIR Services of "eu".
 walletPir:
   remote:
