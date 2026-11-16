@@ -13,6 +13,9 @@ remote:
   # Required in remote mode: signed snapshot base URL or replication peer host:port.
   replicateFrom: ""
 host: ""
+# More public names for this release, for example a shared name that GeoDNS
+# sends to several regions. One certificate covers host and hosts.
+hosts: []
 
 # Region name. Prometheus adds it as the "region" label to this release's
 # metrics. Empty: the release name. Run one release per region.

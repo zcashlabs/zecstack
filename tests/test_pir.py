@@ -144,7 +144,7 @@ class PirTests(unittest.TestCase):
         ingress = next(d for d in yaml.safe_load_all(result.stdout) if d['kind'] == 'Ingress')
         paths = ingress['spec']['rules'][0]['http']['paths']
         self.assertEqual([p['path'] for p in paths], [
-            '/cash.z.wallet.sdk.rpc.CompactTxStreamer/', '/enhance/v1/',
+            '/cash.z.wallet.sdk.rpc.CompactTxStreamer/', '/health', '/enhance/v1/',
             '/status/v1/', '/transparent/v1/', '/receiver/v1/',
             '/v1/enhance/', '/v1/status/', '/v2/', '/v1/receiver/'])
 
@@ -224,7 +224,7 @@ class TwoNodeTests(unittest.TestCase):
         wallet, pir = ingresses['trial-zecstack'], ingresses['trial-zecstack-pir']
         self.assertEqual([r['host'] for r in wallet['spec']['rules']], ['wallet.example.com'])
         self.assertEqual([p['path'] for p in wallet['spec']['rules'][0]['http']['paths']],
-                         ['/cash.z.wallet.sdk.rpc.CompactTxStreamer/'])
+                         ['/cash.z.wallet.sdk.rpc.CompactTxStreamer/', '/health'])
         self.assertEqual([r['host'] for r in pir['spec']['rules']], ['pir.example.com'])
         paths = pir['spec']['rules'][0]['http']['paths']
         self.assertEqual([p['path'] for p in paths],

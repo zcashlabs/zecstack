@@ -8,7 +8,9 @@ metadata:
 spec:
   secretName: {{ include "zecstack.name" . }}-tls-{{ .Values.acme.environment }}
   dnsNames:
-    - {{ .Values.host | quote }}
+    {{- range include "zecstack.hosts" . | fromJsonArray }}
+    - {{ . | quote }}
+    {{- end }}
   issuerRef:
     name: {{ include "zecstack.name" . }}-{{ .Values.acme.environment }}
     kind: Issuer

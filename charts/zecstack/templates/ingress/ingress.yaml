@@ -2,6 +2,7 @@
 {{- $name := include "zecstack.name" . }}
 {{- $pir := .Values.walletPir.query.enabled }}
 {{- $pirHost := .Values.walletPir.query.host }}
+{{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -15,10 +16,13 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - {{ required "Set host to your public DNS name" .Values.host | quote }}
+        {{- range $hosts }}
+        - {{ . | quote }}
+        {{- end }}
       secretName: {{ $name }}-tls-{{ .Values.acme.environment }}
   rules:
-    - host: {{ .Values.host | quote }}
+    {{- range $hosts }}
+    - host: {{ . | quote }}
       http:
         paths:
           # Expose wallet RPCs only; Replicator shares the backend listener.
@@ -29,9 +33,20 @@ spec:
                 name: {{ $name }}
                 port:
                   name: grpc
+          # Basic health of this region: ztreamer answers any HTTP/2 request
+          # with 200. Traefik gives 503 when ztreamer has no ready endpoint.
+          # Always this release's ztreamer, never a fallback region.
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: grpc
           {{- if and $pir (not $pirHost) }}
-          {{- include "zecstack.pirPaths" . | nindent 10 }}
+          {{- include "zecstack.pirPaths" $ | nindent 10 }}
           {{- end }}
+    {{- end }}
 {{- if and $pir $pirHost }}
 ---
 # Separate PIR host. Point its DNS at the node that runs the query pod.
