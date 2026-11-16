@@ -91,6 +91,16 @@ monitoring:
   # In a release without monitoring: the release whose Prometheus scrapes this
   # release. This turns on the metrics endpoints and lets that Prometheus in.
   scrapedBy: ""
+  # Alert rules (files/alerts.yml) and Alertmanager with a Slack receiver.
+  # Also set prometheus.alertmanager.enabled: true. Put the Slack incoming
+  # webhook URL in a Secret before you install:
+  #   kubectl -n NAMESPACE create secret generic zecstack-alertmanager-slack --from-file=url=FILE
+  # Without the Secret, Alertmanager runs and its Slack sends fail.
+  alerts:
+    enabled: false
+    # Name of this deployment in each alert (the Prometheus external label
+    # "deployment"). Slack messages show it in the title.
+    deployment: zecstack
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
 # The publisher shares Zakura's pod and authenticated loopback RPC. Query serving
@@ -216,6 +226,28 @@ prometheus:
       create: false
   alertmanager:
     enabled: false
+    automountServiceAccountToken: false
+    extraSecretMounts:
+      - name: slack
+        mountPath: /etc/alertmanager/slack
+        subPath: ""
+        secretName: zecstack-alertmanager-slack
+        readOnly: true
+        optional: true
+    config:
+      route:
+        receiver: slack
+        group_by: [alertname, region]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+      receivers:
+        - name: slack
+          slack_configs:
+            - api_url_file: /etc/alertmanager/slack/url
+              send_resolved: true
+              title: '[{{ .Status | toUpper }}] {{ .CommonLabels.deployment }}: {{ .CommonLabels.alertname }}'
+              text: "Deployment: {{ .CommonLabels.deployment }}\n{{ range .Alerts }}{{ .Annotations.summary }}\n{{ end }}"
   kube-state-metrics:
     enabled: false
   prometheus-node-exporter:
