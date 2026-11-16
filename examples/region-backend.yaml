@@ -1,17 +1,38 @@
-# One backend region: Zakura and ztreamer on one node. Use with remote.yaml.
-# One release per region, all in one namespace. Example:
-#   helm install sgp charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml -f examples/region-backend.yaml
-# Label the node first: kubectl label node NODE zecstack-region=sgp
-host: sgp.wallet.example.com
-region: sgp
+# A backend region: Zakura and ztreamer on one node, PIR from the "eu" release.
+# Use with remote.yaml. One release per region, all in one namespace.
+#   helm install na charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml -f examples/region-backend.yaml
+# Label the node first: kubectl label node NODE zecstack-region=na
+# For another region, change the release name, host, region and node label.
+host: na.wallet.example.com
+# Shared name: GeoDNS sends it to the nearest healthy region.
+hosts: [rpc.wallet.example.com]
+region: na
+# Needs the Secret zecstack-cloudflare (key: api-token). See values.yaml.
+acme:
+  solver: cloudflare
+# Wallet gRPC goes to another region when the ztreamer on this node fails.
+failover:
+  enabled: true
+# PIR paths on this region's hosts go to the PIR Services of "eu".
+walletPir:
+  remote:
+    release: eu
+    enhanceSplit: false
 placement:
   nodeSelector:
-    zecstack-region: sgp
+    zecstack-region: na
+# Requests for a small server (4 threads, 16 GB). Steady state: Zakura about
+# 1 GiB, ztreamer about 100 MiB. The limits leave room for compaction.
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+  limits: {memory: 4Gi}
 zakura:
+  resources:
+    requests: {cpu: "1", memory: 4Gi}
+    limits: {memory: 10Gi}
   placement:
     nodeSelector:
-      zecstack-region: sgp
+      zecstack-region: na
 monitoring:
   enabled: false
-  # The Prometheus of the "fra" release scrapes this region.
-  scrapedBy: fra
+  scrapedBy: sentinel
