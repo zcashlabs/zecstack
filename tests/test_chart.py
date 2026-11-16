@@ -307,6 +307,31 @@ class HostTests(unittest.TestCase):
                 self.assertNotEqual(render(override).returncode, 0)
 
 
+class MonitoringReleaseTests(unittest.TestCase):
+    def test_monitoring_release_has_no_backend_and_scrapes_all_regions(self):
+        result = render(defaults=True, files=["monitoring.yaml"], release="sentinel")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        self.assertFalse([d for d in docs if d["metadata"]["name"].startswith("sentinel-zecstack")
+                          and d["kind"] != "ConfigMap"])
+        self.assertFalse({d["kind"] for d in docs} & {"Ingress", "Certificate", "Issuer", "IngressRoute"})
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "sentinel-zecstack-prometheus")
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        targets = lambda job: {t: c["labels"]["region"] for c in jobs[job]["static_configs"] for t in c["targets"]}
+        self.assertEqual(targets("ztreamer"), {"eu-zecstack-metrics:9999": "eu", "ap-zecstack-metrics:9999": "ap"})
+        self.assertEqual(targets("zakura"), {"eu-zecstack-zakura-metrics:9999": "eu", "ap-zecstack-zakura-metrics:9999": "ap"})
+        self.assertEqual(targets("pir-query"), {"eu-zecstack-pir-query-metrics:9191": "eu"})
+        self.assertEqual(targets("pir-publisher"), {"eu-zecstack-pir-publisher-metrics:9190": "eu"})
+        self.assertEqual(len(targets("pir-enhance")), 4)
+        self.assertEqual(set(targets("pir-enhance").values()), {"eu"})
+        server = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "sentinel-prometheus-server")
+        self.assertEqual(server["spec"]["template"]["spec"]["nodeSelector"], {"zecstack-role": "cp"})
+
+    def test_bad_region_pir_settings_fail(self):
+        self.assertNotEqual(render(defaults=True, files=["monitoring.yaml"],
+                                   *["monitoring.regions[0].pir.enhanceWorkers=-1"]).returncode, 0)
+
+
 class FailoverTests(unittest.TestCase):
     def test_wallet_grpc_prefers_the_node_and_fails_over_to_any_region(self):
         result = render("failover.enabled=true", "hosts={rpc.example.com}", release="ap")

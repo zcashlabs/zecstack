@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if eq .Values.mode "direct" }}
 apiVersion: v1
 kind: ConfigMap
@@ -15,4 +16,5 @@ data:
     cache_dir = "/var/lib/ztreamer/zakura"
     ephemeral = false
     storage_mode = "archive"
+{{- end }}
 {{- end }}

@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if eq .Values.mode "remote" }}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -214,4 +215,5 @@ spec:
         resources:
           requests:
             storage: {{ .Values.zakura.storage.size | quote }}
+{{- end }}
 {{- end }}

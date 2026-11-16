@@ -22,38 +22,64 @@ data:
     {{- $region := include "zecstack.region" . }}
     {{- /* Backend targets of this release, then of each other region release
     in this namespace. */}}
-    {{- $backends := list (dict "name" (include "zecstack.name" .) "region" $region "mode" .Values.mode) }}
+    {{- $backends := list }}
+    {{- if .Values.backend.enabled }}
+    {{- $backends = append $backends (dict "name" (include "zecstack.name" .) "region" $region "mode" .Values.mode) }}
+    {{- end }}
+    {{- /* PIR targets of this release, then of each region release with pir. */}}
+    {{- $pirs := list }}
+    {{- if or .Values.walletPir.query.enabled .Values.walletPir.publisher.enabled }}
+    {{- $pirs = append $pirs (dict "name" (include "zecstack.name" .) "region" $region
+          "query" .Values.walletPir.query.enabled "publisher" .Values.walletPir.publisher.enabled
+          "workers" (ternary (int .Values.walletPir.enhanceSplit.workers) 0 (eq (include "zecstack.enhanceSplit" .) "true"))) }}
+    {{- end }}
     {{- range .Values.monitoring.regions }}
-    {{- $backends = append $backends (dict "name" (printf "%s-zecstack" .release | trunc 40 | trimSuffix "-")
-          "region" (.region | default .release) "mode" (.mode | default "remote")) }}
+    {{- $rname := printf "%s-zecstack" .release | trunc 40 | trimSuffix "-" }}
+    {{- $rregion := .region | default .release }}
+    {{- $backends = append $backends (dict "name" $rname "region" $rregion "mode" (.mode | default "remote")) }}
+    {{- with .pir }}
+    {{- $pirs = append $pirs (dict "name" $rname "region" $rregion "query" (.query | default false)
+          "publisher" (.publisher | default false) "workers" (int (.enhanceWorkers | default 0))) }}
+    {{- end }}
     {{- end }}
     scrape_configs:
       - job_name: prometheus
         static_configs:
           - targets: ["localhost:9090"]
+      {{- with $backends }}
       - job_name: ztreamer
         static_configs:
-          {{- range $backends }}
+          {{- range . }}
           - targets: ["{{ .name }}-metrics:9999"]
             labels: {region: {{ .region }}}
           {{- end }}
-    {{- if .Values.walletPir.query.enabled }}
+      {{- end }}
+    {{- $queries := list }}{{ $splits := list }}{{ $publishers := list }}
+    {{- range $pirs }}
+    {{- if .query }}{{ $queries = append $queries . }}{{ end }}
+    {{- if gt (int .workers) 0 }}{{ $splits = append $splits . }}{{ end }}
+    {{- if .publisher }}{{ $publishers = append $publishers . }}{{ end }}
+    {{- end }}
+    {{- with $queries }}
       - job_name: pir-query
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-pir-query-metrics:9191"]
-            labels: {region: {{ $region }}}
+          {{- range . }}
+          - targets: ["{{ .name }}-pir-query-metrics:9191"]
+            labels: {region: {{ .region }}}
+          {{- end }}
     {{- end }}
-    {{- if include "zecstack.enhanceSplit" . }}
-    {{- $name := include "zecstack.name" . }}
+    {{- with $splits }}
       - job_name: pir-enhance
         static_configs:
+          {{- range $p := . }}
           - targets:
-              {{- range $r := list (dict "role" "worker" "n" (int .Values.walletPir.enhanceSplit.workers)) (dict "role" "router" "n" 1) (dict "role" "ingress" "n" 1) }}
+              {{- range $r := list (dict "role" "worker" "n" (int $p.workers)) (dict "role" "router" "n" 1) (dict "role" "ingress" "n" 1) }}
               {{- range $i := until $r.n }}
-              - "{{ $name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $name }}-pir-enhance-{{ $r.role }}:9191"
+              - "{{ $p.name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $p.name }}-pir-enhance-{{ $r.role }}:9191"
               {{- end }}
               {{- end }}
-            labels: {region: {{ $region }}}
+            labels: {region: {{ $p.region }}}
+          {{- end }}
     {{- end }}
     {{- if .Values.monitoring.traefik.enabled }}
       - job_name: traefik
@@ -62,11 +88,13 @@ data:
             type: A
             port: {{ .Values.monitoring.traefik.port }}
     {{- end }}
-    {{- if .Values.walletPir.publisher.enabled }}
+    {{- with $publishers }}
       - job_name: pir-publisher
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-pir-publisher-metrics:9190"]
-            labels: {region: {{ $region }}}
+          {{- range . }}
+          - targets: ["{{ .name }}-pir-publisher-metrics:9190"]
+            labels: {region: {{ .region }}}
+          {{- end }}
     {{- end }}
     {{- $nodes := list }}
     {{- range $backends }}{{ if eq .mode "remote" }}{{ $nodes = append $nodes . }}{{ end }}{{ end }}
