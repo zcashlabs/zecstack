@@ -342,10 +342,9 @@ class FailoverTests(unittest.TestCase):
         for name in ("ap-zecstack-node", "ap-zecstack-any"):
             self.assertEqual(services[name]["spec"]["selector"], {"app.kubernetes.io/name": "zecstack"})
         self.assertEqual(services["ap-zecstack-node"]["spec"]["internalTrafficPolicy"], "Local")
-        self.assertEqual(services["ap-zecstack-node"]["metadata"]["annotations"]["traefik.ingress.kubernetes.io/service.nativelb"], "true")
         self.assertNotIn("internalTrafficPolicy", services["ap-zecstack-any"]["spec"])
         self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local")
-        failover = next(d for d in docs if d["kind"] == "TraefikService")["spec"]["failover"]
+        failover = next(d for d in docs if d["kind"] == "TraefikService" and d["metadata"]["name"] == "ap-zecstack-grpc")["spec"]["failover"]
         self.assertEqual(failover["service"]["name"], "ap-zecstack-local")
         self.assertEqual(failover["service"]["healthCheck"]["path"], "/health")
         self.assertEqual(failover["fallback"]["name"], "ap-zecstack-any")
@@ -359,11 +358,17 @@ class FailoverTests(unittest.TestCase):
         self.assertEqual(route["routes"][0]["services"], [{"name": "ap-zecstack-grpc", "kind": "TraefikService"}])
         certificate = next(d for d in docs if d["kind"] == "Certificate")
         self.assertEqual(route["tls"]["secretName"], certificate["spec"]["secretName"])
-        # Health is the ztreamer on the node, never another region.
-        ingress = next(d for d in docs if d["kind"] == "Ingress")
-        for rule in ingress["spec"]["rules"]:
-            self.assertEqual([(p["path"], p["backend"]["service"]["name"]) for p in rule["http"]["paths"]],
-                             [("/health", "ap-zecstack-node")])
+        # /health: the ztreamer on the node while its check passes, else 503
+        # from a Service without endpoints. Never another region.
+        self.assertEqual(route["routes"][1]["match"],
+                         "(Host(`lightwallet.example.com`) || Host(`rpc.example.com`)) && Path(`/health`)")
+        self.assertEqual(route["routes"][1]["services"], [{"name": "ap-zecstack-health", "kind": "TraefikService"}])
+        health = next(d for d in docs if d["kind"] == "TraefikService" and d["metadata"]["name"] == "ap-zecstack-health")
+        self.assertEqual(health["spec"]["failover"]["service"]["name"], "ap-zecstack-local")
+        self.assertEqual(health["spec"]["failover"]["fallback"]["name"], "ap-zecstack-down")
+        self.assertNotIn("selector", services["ap-zecstack-down"]["spec"])
+        # Without PIR, nothing is left for the Ingress.
+        self.assertFalse([d for d in docs if d["kind"] == "Ingress"])
 
     def test_no_failover_objects_by_default(self):
         result = render()
@@ -374,6 +379,28 @@ class FailoverTests(unittest.TestCase):
         health = [p for p in ingress["spec"]["rules"][0]["http"]["paths"] if p["path"] == "/health"]
         self.assertEqual(health[0]["backend"]["service"]["name"], "zecstack-zecstack")
         self.assertNotEqual(render("failover.enabled=yes").returncode, 0)
+
+
+class FreshnessTests(unittest.TestCase):
+    def ztreamer(self, *overrides):
+        result = render(*overrides, release="ap", remote=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sts = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "StatefulSet" and d["metadata"]["name"] == "ap-zecstack")
+        return sts["spec"]["template"]["spec"]["containers"]
+
+    def test_readiness_follows_ztreamer_grpc_health(self):
+        containers = self.ztreamer("freshness.enabled=true", "freshness.maxTipAge=120")
+        self.assertEqual([c["name"] for c in containers], ["ztreamer"])
+        ztreamer = containers[0]
+        self.assertEqual(ztreamer["readinessProbe"]["grpc"], {"port": 9067})
+        args = ztreamer["args"]
+        self.assertEqual(args[args.index("--max-tip-age") + 1], "120")
+
+    def test_off_by_default(self):
+        ztreamer = self.ztreamer()[0]
+        self.assertIn("tcpSocket", ztreamer["readinessProbe"])
+        self.assertNotIn("--max-tip-age", ztreamer["args"])
+        self.assertNotEqual(render("freshness.enabled=true", "freshness.maxTipAge=0").returncode, 0)
 
 
 class DnsSolverTests(unittest.TestCase):
@@ -440,8 +467,10 @@ class RegionTests(unittest.TestCase):
         self.assertEqual([r["host"] for r in ingress["spec"]["rules"]], ["eu.wallet.example.com", "rpc.wallet.example.com"])
         for rule in ingress["spec"]["rules"]:
             self.assertIn("eu-zecstack-pir-query", {p["backend"]["service"]["name"] for p in rule["http"]["paths"]})
-        failover = next(d for d in docs if d["kind"] == "TraefikService")["spec"]["failover"]
+        failover = next(d for d in docs if d["metadata"]["name"] == "eu-zecstack-grpc" and d["kind"] == "TraefikService")["spec"]["failover"]
         self.assertEqual(failover["fallback"]["name"], "eu-zecstack-any")
+        ztreamer = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "eu-zecstack")
+        self.assertIn("grpc", ztreamer["spec"]["template"]["spec"]["containers"][0]["readinessProbe"])
         issuer = next(d for d in docs if d["kind"] == "Issuer")
         self.assertIn("dns01", issuer["spec"]["acme"]["solvers"][0])
 
@@ -464,7 +493,7 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(pods["na-zecstack-zakura"]["requests"], {"cpu": "1", "memory": "4Gi"})
         ingress = next(d for d in docs if d["kind"] == "Ingress")
         names = {p["backend"]["service"]["name"] for p in ingress["spec"]["rules"][0]["http"]["paths"]}
-        self.assertEqual(names, {"na-zecstack-node", "eu-zecstack-pir-query"})
+        self.assertEqual(names, {"eu-zecstack-pir-query"})
         # Without monitoring or scrapedBy, the metrics endpoints stay off.
         docs = self.region("na")
         self.assertFalse(any(d["metadata"]["name"].endswith("-metrics") for d in docs))

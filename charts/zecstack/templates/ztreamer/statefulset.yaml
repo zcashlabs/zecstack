@@ -62,6 +62,10 @@ spec:
             - 0.0.0.0:9999
             - --log-format
             - json
+            {{- if .Values.freshness.enabled }}
+            - --max-tip-age
+            - {{ .Values.freshness.maxTipAge | quote }}
+            {{- end }}
           env:
             - name: HOME
               value: /var/lib/ztreamer
@@ -78,11 +82,21 @@ spec:
               containerPort: 9999
           # The gRPC server starts after node sync and historical indexing.
           # No startup/liveness deadline: initial sync can take days.
+          {{- if .Values.freshness.enabled }}
+          # gRPC health: NOT_SERVING while the served tip is too old.
+          readinessProbe:
+            grpc:
+              port: 9067
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- else }}
           readinessProbe:
             tcpSocket:
               port: grpc
             periodSeconds: 10
             timeoutSeconds: 2
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
