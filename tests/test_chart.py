@@ -307,6 +307,20 @@ class HostTests(unittest.TestCase):
                 self.assertNotEqual(render(override).returncode, 0)
 
 
+class DnsSolverTests(unittest.TestCase):
+    def test_cloudflare_solver_reads_the_token_from_a_secret(self):
+        result = render("acme.solver=cloudflare")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        issuer = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "Issuer")
+        self.assertEqual(issuer["spec"]["acme"]["solvers"], [{"dns01": {"cloudflare": {"apiTokenSecretRef": {
+            "name": "zecstack-cloudflare", "key": "api-token"}}}}])
+
+    def test_bad_solver_fails(self):
+        for override in ("acme.solver=route53", "acme.cloudflare.secretName="):
+            with self.subTest(override=override):
+                self.assertNotEqual(render("acme.solver=cloudflare", override).returncode, 0)
+
+
 class RemotePirTests(unittest.TestCase):
     def test_region_without_pir_routes_pir_to_another_release(self):
         result = render("walletPir.remote.release=eu", "walletPir.remote.enhanceSplit=true",
