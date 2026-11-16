@@ -24,6 +24,11 @@
     "host": {
       "type": "string"
     },
+    "region": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+      "maxLength": 63
+    },
     "network": {
       "enum": [
         "Mainnet",
@@ -260,6 +265,55 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
+            }
+          }
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "release"
+            ],
+            "properties": {
+              "release": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "maxLength": 53
+              },
+              "region": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "maxLength": 63
+              },
+              "mode": {
+                "enum": [
+                  "direct",
+                  "remote"
+                ]
+              }
+            }
+          }
+        },
+        "scrapedBy": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+          "maxLength": 53
+        },
+        "alerts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "deployment": {
+              "type": "string",
+              "minLength": 1
             }
           }
         }
@@ -692,6 +746,51 @@
                         "const": "${POD_IP}:8090"
                       }
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "monitoring": {
+            "properties": {
+              "alerts": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "monitoring": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
+          "prometheus": {
+            "required": [
+              "alertmanager"
+            ],
+            "properties": {
+              "alertmanager": {
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "const": true
                   }
                 }
               }

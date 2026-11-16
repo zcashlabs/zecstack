@@ -1,0 +1,42 @@
+# One region with the backend, PIR and monitoring. Use with remote.yaml and
+# wallet-pir.yaml. Its Prometheus also scrapes the other region releases.
+#   helm install fra charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml \
+#     -f examples/wallet-pir.yaml -f examples/region-pir.yaml
+# Label the node first: kubectl label node NODE zecstack-region=fra
+host: fra.wallet.example.com
+region: fra
+placement:
+  nodeSelector:
+    zecstack-region: fra
+zakura:
+  placement:
+    nodeSelector:
+      zecstack-region: fra
+walletPir:
+  publisher:
+    enabled: true
+  query:
+    enabled: true
+    useLocalPublisher: true
+    host: pir.fra.wallet.example.com
+    placement:
+      nodeSelector:
+        zecstack-region: fra
+monitoring:
+  enabled: true
+  regions:
+    - release: sgp
+  # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
+  alerts:
+    enabled: true
+prometheus:
+  server:
+    nodeSelector:
+      zecstack-region: fra
+  alertmanager:
+    enabled: true
+    nodeSelector:
+      zecstack-region: fra
+grafana:
+  nodeSelector:
+    zecstack-region: fra

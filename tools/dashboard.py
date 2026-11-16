@@ -3,6 +3,7 @@
 Edit this file, not the JSON. `make dashboard` writes the JSON; a test checks that it matches.
 """
 import json
+import re
 import sys
 
 DS = {"type": "prometheus", "uid": "zecstack-prometheus"}
@@ -12,6 +13,17 @@ next_id = 1
 
 # Traefik service label: "<namespace>-<service>-<port>@kubernetes". Drop the provider suffix.
 WALLET = 'service!~".*acme-http-solver.*"'
+
+
+# Zecstack metrics carry a "region" label (one release per region). The $region
+# variable filters them; Traefik metrics have no region label.
+ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir)_[a-z0-9_]+)(\{[^}]*\})?')
+
+
+def regional(expr):
+    expr = expr.replace('{__name__=', '{region=~"$region",__name__=')
+    return ZECSTACK.sub(lambda m: m.group(1) + '{region=~"$region"' + (
+        "," + m.group(2)[1:] if m.group(2) else "}"), expr)
 
 
 def svc(expr):
@@ -27,7 +39,7 @@ def add(kind, title, w, h, targets, description="", unit="short", x=None, **extr
     global next_id
     panel = {"id": next_id, "title": title, "type": kind, "description": description,
              "datasource": DS, "gridPos": {"x": x, "y": y, "w": w, "h": h},
-             "targets": [{"refId": chr(65 + i), "expr": e, "legendFormat": l, **o}
+             "targets": [{"refId": chr(65 + i), "expr": regional(e), "legendFormat": l, **o}
                          for i, (e, l, *rest) in enumerate(targets) for o in [rest[0] if rest else {}]],
              "fieldConfig": {"defaults": {"unit": unit, **extra.pop("defaults", {})},
                              "overrides": extra.pop("overrides", [])},
@@ -107,14 +119,14 @@ row("At a glance")
 line([
     stat("Chain tip", 4, [("max(zcash_chain_verified_block_height)", "")],
          "Highest block that the node has verified.", graph="none"),
-    stat("Index lag", 4, [("max(zcash_chain_verified_block_height) - max(ztreamer_index_durable_block_height)", "")],
-         "Blocks that the node has and the ztreamer index does not have yet. Wallets see the index height.",
+    stat("Index lag", 4, [("max(max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height))", "")],
+         "Blocks that the node has and the ztreamer index does not have yet, worst region. Wallets see the index height.",
          unit="none", steps=((None, "green"), (3, "orange"), (10, "red"))),
     stat("Node behind network", 4, [("max(sync_estimated_distance_to_tip)", "")],
          "The node's estimate of how many blocks the network is ahead.",
          unit="none", steps=((None, "green"), (5, "orange"), (50, "red"))),
     stat("Wallet requests", 4, [(f"sum(rate(traefik_service_requests_total{{{WALLET}}}[5m]))", "")],
-         "Requests per second through the ingress controller, both nodes. Needs monitoring.traefik.",
+         "Requests per second through the ingress controller, all nodes. Needs monitoring.traefik.",
          unit="reqps", decimals=2),
     stat("Server errors", 4, [(f'100 * sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
                                f"/ clamp_min(sum(rate(traefik_service_requests_total{{{WALLET}}}[5m])), 1e-9)", "")],
@@ -128,7 +140,7 @@ line([
     stat("PIR products", 14, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
          "Wallet-facing readiness of each PIR product. With a split Enhance, the Enhance value is its ingress.",
          mappings=READY, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
-    stat("Scrape targets", 10, [("min by (job) (up)", "{{job}}")],
+    stat("Scrape targets", 10, [("min by (job, region) (up)", "{{job}} {{region}}")],
          "Down means Prometheus cannot read that job's metrics. It is not a wallet readiness check.",
          mappings=UP, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
 ], h=4)
@@ -159,7 +171,7 @@ line([
            "Mean time from request to the end of the response. Block streams count until the stream ends.", "s"),
     series("Open connections", 8,
            [("sum by (entrypoint) (traefik_open_connections)", "{{entrypoint}}")],
-           "Open client connections per entry point, both nodes."),
+           "Open client connections per entry point, all nodes."),
 ])
 
 # ---------------------------------------------------------------- PIR
@@ -196,24 +208,24 @@ line([
 row("Node and index")
 line([
     series("Chain heights", 8,
-           [('max by (job) ({__name__="zcash_chain_verified_block_height",job=~"ztreamer|zakura"})', "{{job}}"),
-            ("max(ztreamer_index_durable_block_height)", "ztreamer index")],
+           [('max by (job, region) ({__name__="zcash_chain_verified_block_height",job=~"ztreamer|zakura"})', "{{region}} {{job}}"),
+            ("max by (region) (ztreamer_index_durable_block_height)", "{{region}} index")],
            "Verified node height and durable index height.", "none"),
     series("Mempool", 8,
-           [('max by (job) (zcash_mempool_size_transactions)', "{{job}}")],
+           [('max by (job, region) (zcash_mempool_size_transactions)', "{{region}} {{job}}")],
            "Transactions waiting in the node's mempool.", "short"),
-    series("Peers", 8, [('max by (job) (zcash_net_peers{job=~"ztreamer|zakura"})', "{{job}}")],
+    series("Peers", 8, [('max by (job, region) (zcash_net_peers{job=~"ztreamer|zakura"})', "{{region}} {{job}}")],
            "Connected Zcash peers."),
 ])
 line([
     series("Peer network traffic", 8,
-           [("sum(rate(zcash_net_in_bytes_total[5m]))", "received"),
-            ("-sum(rate(zcash_net_out_bytes_total[5m]))", "sent")],
+           [("sum by (region) (rate(zcash_net_in_bytes_total[5m]))", "{{region}} received"),
+            ("-sum by (region) (rate(zcash_net_out_bytes_total[5m]))", "{{region}} sent")],
            "Zcash peer-to-peer bytes per second. Sent is below zero.", "Bps"),
-    series("Node database size", 8, [("max(zakura_state_rocksdb_total_disk_size_bytes)", "zakura")],
-           "Zakura state database size on disk.", "bytes"),
+    series("Node database size", 8, [("max by (region) (zakura_state_rocksdb_total_disk_size_bytes)", "{{region}}")],
+           "Zakura state database size on disk, per region.", "bytes"),
     series("Index write time by stage", 8,
-           [("rate(ztreamer_index_write_seconds_sum[5m]) / rate(ztreamer_index_write_seconds_count[5m])", "{{stage}}")],
+           [("sum by (region, stage) (rate(ztreamer_index_write_seconds_sum[5m])) / sum by (region, stage) (rate(ztreamer_index_write_seconds_count[5m]))", "{{region}} {{stage}}")],
            "Mean ztreamer index write time per stage.", "s"),
 ])
 
@@ -224,13 +236,20 @@ line([
            "MemAvailable on the node of each PIR process.", "bytes"),
     series("PIR disk free space", 8, [("min by (role) (pir_disk_free_bytes)", "{{role}} volume")],
            "Free bytes on the filesystem of each PIR volume.", "bytes"),
-    series("Source throughput", 8, [("sum(rate(ztreamer_pipeline_source_bytes[5m]))", "ztreamer")],
+    series("Source throughput", 8, [("sum by (region) (rate(ztreamer_pipeline_source_bytes[5m]))", "{{region}}")],
            "Bytes per second that ztreamer reads from its block source.", "Bps"),
 ])
 
-dashboard = {"uid": "zecstack-overview", "title": "Zecstack overview", "schemaVersion": 39, "version": 3,
+dashboard = {"uid": "zecstack-overview", "title": "Zecstack overview", "schemaVersion": 39, "version": 4,
              "tags": ["zecstack"], "timezone": "browser", "refresh": "30s",
-             "time": {"from": "now-6h", "to": "now"}, "editable": False, "panels": panels}
+             "time": {"from": "now-6h", "to": "now"}, "editable": False,
+             "templating": {"list": [{
+                 "name": "region", "label": "Region", "type": "query", "datasource": DS,
+                 "query": {"query": 'label_values(up{region!=""}, region)', "refId": "region"},
+                 "definition": 'label_values(up{region!=""}, region)', "refresh": 2, "sort": 1,
+                 "multi": True, "includeAll": True, "allValue": ".*",
+                 "current": {"text": "All", "value": "$__all"}}]},
+             "panels": panels}
 # One panel per line keeps the JSON diff small.
 head = json.dumps({k: v for k, v in dashboard.items() if k != "panels"}, indent=2)[:-2]
 body = ",\n".join("    " + json.dumps(p, separators=(",", ":")) for p in panels)

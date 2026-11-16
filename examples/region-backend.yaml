@@ -1,0 +1,17 @@
+# One backend region: Zakura and ztreamer on one node. Use with remote.yaml.
+# One release per region, all in one namespace. Example:
+#   helm install sgp charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml -f examples/region-backend.yaml
+# Label the node first: kubectl label node NODE zecstack-region=sgp
+host: sgp.wallet.example.com
+region: sgp
+placement:
+  nodeSelector:
+    zecstack-region: sgp
+zakura:
+  placement:
+    nodeSelector:
+      zecstack-region: sgp
+monitoring:
+  enabled: false
+  # The Prometheus of the "fra" release scrapes this region.
+  scrapedBy: fra

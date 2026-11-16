@@ -284,6 +284,95 @@ class ChartTests(unittest.TestCase):
                          "http://custom-prometheus:80")
 
 
+class RegionTests(unittest.TestCase):
+    """One release per region; the PIR region's Prometheus scrapes the others."""
+
+    def region(self, release, *files):
+        command = ["helm", "template", release, str(ROOT / "charts/zecstack"), "--namespace", "zecstack",
+                   "-f", str(ROOT / "examples/single-node.yaml"), "-f", str(ROOT / "examples/remote.yaml")]
+        for f in files:
+            command += ["-f", str(ROOT / "examples" / f)]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return list(yaml.safe_load_all(result.stdout))
+
+    def test_pir_region_scrapes_each_backend_with_a_region_label(self):
+        docs = self.region("fra", "wallet-pir.yaml", "region-pir.yaml")
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "fra-zecstack-prometheus")
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        targets = lambda job: {c["targets"][0]: c["labels"]["region"] for c in jobs[job]["static_configs"]}
+        self.assertEqual(targets("ztreamer"), {"fra-zecstack-metrics:9999": "fra", "sgp-zecstack-metrics:9999": "sgp"})
+        self.assertEqual(targets("zakura"), {"fra-zecstack-zakura-metrics:9999": "fra",
+                                             "sgp-zecstack-zakura-metrics:9999": "sgp"})
+        for job in ("pir-query", "pir-publisher"):
+            self.assertEqual(set(targets(job).values()), {"fra"})
+
+    def test_backend_region_lets_the_other_prometheus_scrape_it(self):
+        docs = self.region("sgp", "region-backend.yaml")
+        self.assertFalse(any("prometheus" in d["metadata"]["name"] or "grafana" in d["metadata"]["name"] for d in docs))
+        services = {d["metadata"]["name"] for d in docs if d["kind"] == "Service"}
+        self.assertTrue({"sgp-zecstack-metrics", "sgp-zecstack-zakura-metrics"} <= services)
+        zakura = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "sgp-zecstack-zakura")
+        self.assertEqual(tomllib.loads(zakura["data"]["zakura.toml"])["metrics"]["endpoint_addr"], "0.0.0.0:9999")
+        policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy")
+        rule = next(r for r in policy["ingress"] if {"protocol": "TCP", "port": 9999} in r["ports"])
+        self.assertEqual(rule["from"], [{"podSelector": {"matchLabels": {
+            "app.kubernetes.io/component": "server", "app.kubernetes.io/name": "prometheus",
+            "app.kubernetes.io/instance": "fra"}}}])
+        # Without monitoring or scrapedBy, the metrics endpoints stay off.
+        docs = self.region("sgp")
+        self.assertFalse(any(d["metadata"]["name"].endswith("-metrics") for d in docs))
+
+    def test_dashboard_filters_zecstack_metrics_by_region(self):
+        dashboard = json.loads((ROOT / "charts/zecstack/files/overview.json").read_text())
+        self.assertEqual([v["name"] for v in dashboard["templating"]["list"]], ["region"])
+        for p in dashboard["panels"]:
+            for t in p.get("targets", []):
+                if "traefik_" not in t["expr"] and t["expr"] != "min by (job, region) (up)":
+                    self.assertIn('region=~"$region"', t["expr"], p["title"])
+
+    def test_bad_region_settings_fail(self):
+        for bad in ("region=Fra", "monitoring.scrapedBy=Fra", "monitoring.regions[0].region=sgp",
+                    "monitoring.regions[0].release=sgp,monitoring.regions[0].mode=other",
+                    "monitoring.regions[0].release=sgp,monitoring.regions[0].extra=1"):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(render(bad, "monitoring.enabled=true").returncode, 0)
+
+
+class AlertTests(unittest.TestCase):
+    def test_alerts_reach_alertmanager_and_slack_url_stays_in_a_secret(self):
+        result = render("monitoring.enabled=true", "monitoring.alerts.enabled=true",
+                        "prometheus.alertmanager.enabled=true", release="fra", remote=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        maps = {d["metadata"]["name"]: d["data"] for d in docs if d["kind"] == "ConfigMap"}
+        prometheus = yaml.safe_load(maps["fra-zecstack-prometheus"]["prometheus.yml"])
+        self.assertEqual(prometheus["rule_files"], ["/etc/config/alerts.yml"])
+        self.assertEqual(prometheus["global"]["external_labels"], {"deployment": "zecstack"})
+        self.assertEqual(prometheus["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"],
+                         ["fra-alertmanager:9093"])
+        rules = yaml.safe_load(maps["fra-zecstack-prometheus"]["alerts.yml"])["groups"][0]["rules"]
+        self.assertTrue({"ZtreamerDown", "ZakuraBehindTip", "PublisherStale", "PirProductNotReady",
+                         "HighServerErrorRate"} <= {r["alert"] for r in rules})
+        self.assertTrue(all(r["labels"]["severity"] in ("warning", "critical") for r in rules))
+        receiver = yaml.safe_load(maps["fra-alertmanager"]["alertmanager.yml"])["receivers"][0]
+        self.assertEqual(receiver["slack_configs"][0]["api_url_file"], "/etc/alertmanager/slack/url")
+        self.assertIn("CommonLabels.deployment", receiver["slack_configs"][0]["title"])
+        self.assertNotIn("hooks.slack.com", result.stdout)
+        alertmanager = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "fra-alertmanager")
+        volume = next(v for v in alertmanager["spec"]["template"]["spec"]["volumes"] if v["name"] == "slack")
+        self.assertEqual(volume["secret"], {"secretName": "zecstack-alertmanager-slack", "optional": True})
+        self.assertTrue(all(d["spec"].get("type", "ClusterIP") == "ClusterIP" for d in docs if d["kind"] == "Service"))
+
+    def test_alerts_need_monitoring_and_alertmanager(self):
+        for args in (("monitoring.alerts.enabled=true",),
+                     ("monitoring.enabled=true", "monitoring.alerts.enabled=true")):
+            with self.subTest(args=args):
+                self.assertNotEqual(render(*args).returncode, 0)
+        docs = yaml.safe_load_all(render("monitoring.enabled=true").stdout)
+        self.assertFalse(any(d and "alertmanager" in d["metadata"]["name"] for d in docs))
+
+
 if __name__ == "__main__":
     unittest.main()
 

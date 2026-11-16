@@ -15,11 +15,9 @@ spec:
     - ports:
         - protocol: TCP
           port: 8090
-    {{- if .Values.monitoring.enabled }}
+    {{- if include "zecstack.metrics" . }}
     - from:
-        - podSelector:
-            matchLabels:
-              {{- include "prometheus.server.matchLabels" .Subcharts.prometheus | nindent 14 }}
+        {{- include "zecstack.scrapers" . | nindent 8 }}
       ports:
         - protocol: TCP
           port: 9191

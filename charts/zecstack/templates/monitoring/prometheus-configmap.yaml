@@ -10,17 +10,38 @@ data:
     global:
       scrape_interval: 30s
       evaluation_interval: 30s
+    {{- if .Values.monitoring.alerts.enabled }}
+      external_labels:
+        deployment: {{ .Values.monitoring.alerts.deployment | quote }}
+    rule_files: [/etc/config/alerts.yml]
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ["{{ include "prometheus.alertmanager.fullname" .Subcharts.prometheus }}:9093"]
+    {{- end }}
+    {{- $region := include "zecstack.region" . }}
+    {{- /* Backend targets of this release, then of each other region release
+    in this namespace. */}}
+    {{- $backends := list (dict "name" (include "zecstack.name" .) "region" $region "mode" .Values.mode) }}
+    {{- range .Values.monitoring.regions }}
+    {{- $backends = append $backends (dict "name" (printf "%s-zecstack" .release | trunc 40 | trimSuffix "-")
+          "region" (.region | default .release) "mode" (.mode | default "remote")) }}
+    {{- end }}
     scrape_configs:
       - job_name: prometheus
         static_configs:
           - targets: ["localhost:9090"]
       - job_name: ztreamer
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-metrics:9999"]
+          {{- range $backends }}
+          - targets: ["{{ .name }}-metrics:9999"]
+            labels: {region: {{ .region }}}
+          {{- end }}
     {{- if .Values.walletPir.query.enabled }}
       - job_name: pir-query
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-query-metrics:9191"]
+            labels: {region: {{ $region }}}
     {{- end }}
     {{- if include "zecstack.enhanceSplit" . }}
     {{- $name := include "zecstack.name" . }}
@@ -32,6 +53,7 @@ data:
               - "{{ $name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $name }}-pir-enhance-{{ $r.role }}:9191"
               {{- end }}
               {{- end }}
+            labels: {region: {{ $region }}}
     {{- end }}
     {{- if .Values.monitoring.traefik.enabled }}
       - job_name: traefik
@@ -44,10 +66,20 @@ data:
       - job_name: pir-publisher
         static_configs:
           - targets: ["{{ include "zecstack.name" . }}-pir-publisher-metrics:9190"]
+            labels: {region: {{ $region }}}
     {{- end }}
-    {{- if eq .Values.mode "remote" }}
+    {{- $nodes := list }}
+    {{- range $backends }}{{ if eq .mode "remote" }}{{ $nodes = append $nodes . }}{{ end }}{{ end }}
+    {{- with $nodes }}
       - job_name: zakura
         static_configs:
-          - targets: ["{{ include "zecstack.name" . }}-zakura-metrics:9999"]
+          {{- range . }}
+          - targets: ["{{ .name }}-zakura-metrics:9999"]
+            labels: {region: {{ .region }}}
+          {{- end }}
     {{- end }}
+  {{- if .Values.monitoring.alerts.enabled }}
+  alerts.yml: |
+    {{- .Files.Get "files/alerts.yml" | nindent 4 }}
+  {{- end }}
 {{- end }}

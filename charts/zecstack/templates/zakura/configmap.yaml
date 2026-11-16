@@ -26,7 +26,7 @@ data:
     cookie_dir = "/run/zakura-rpc"
     {{- end }}
 
-    {{- if .Values.monitoring.enabled }}
+    {{- if include "zecstack.metrics" . }}
     [metrics]
     endpoint_addr = "0.0.0.0:9999"
     {{- end }}
