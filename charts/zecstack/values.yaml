@@ -28,6 +28,15 @@ acme:
   email: ""
   # First verify issuance with staging, then switch to production.
   environment: staging
+  # http01: the name must resolve to this region. cloudflare: DNS-01 through
+  # the Cloudflare API; use it for a name that GeoDNS shares between regions.
+  solver: http01
+  cloudflare:
+    # Secret in the release namespace with a Cloudflare API token
+    # (Zone DNS Edit for the zone). Create it before you install:
+    #   kubectl -n NAMESPACE create secret generic zecstack-cloudflare --from-file=api-token=FILE
+    secretName: zecstack-cloudflare
+    secretKey: api-token
 
 storage:
   className: local-path

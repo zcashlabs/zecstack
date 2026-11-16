@@ -18,7 +18,15 @@ spec:
     privateKeySecretRef:
       name: {{ include "zecstack.name" . }}-acme-{{ .Values.acme.environment }}
     solvers:
+      {{- if eq (.Values.acme.solver | default "http01") "cloudflare" }}
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: {{ .Values.acme.cloudflare.secretName | quote }}
+              key: {{ .Values.acme.cloudflare.secretKey | quote }}
+      {{- else }}
       - http01:
           ingress:
             ingressClassName: traefik
+      {{- end }}
 {{- end }}
