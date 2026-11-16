@@ -433,31 +433,40 @@ class RegionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return list(yaml.safe_load_all(result.stdout))
 
-    def test_pir_region_scrapes_each_backend_with_a_region_label(self):
-        docs = self.region("fra", "wallet-pir.yaml", "region-pir.yaml")
-        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "fra-zecstack-prometheus")
-        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
-        targets = lambda job: {c["targets"][0]: c["labels"]["region"] for c in jobs[job]["static_configs"]}
-        self.assertEqual(targets("ztreamer"), {"fra-zecstack-metrics:9999": "fra", "sgp-zecstack-metrics:9999": "sgp"})
-        self.assertEqual(targets("zakura"), {"fra-zecstack-zakura-metrics:9999": "fra",
-                                             "sgp-zecstack-zakura-metrics:9999": "sgp"})
-        for job in ("pir-query", "pir-publisher"):
-            self.assertEqual(set(targets(job).values()), {"fra"})
+    def test_pir_region_serves_pir_on_every_host(self):
+        docs = self.region("eu", "wallet-pir.yaml", "region-pir.yaml")
+        self.assertFalse(any("prometheus" in d["metadata"]["name"] for d in docs))
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        self.assertEqual([r["host"] for r in ingress["spec"]["rules"]], ["eu.wallet.example.com", "rpc.wallet.example.com"])
+        for rule in ingress["spec"]["rules"]:
+            self.assertIn("eu-zecstack-pir-query", {p["backend"]["service"]["name"] for p in rule["http"]["paths"]})
+        failover = next(d for d in docs if d["kind"] == "TraefikService")["spec"]["failover"]
+        self.assertEqual(failover["fallback"]["name"], "eu-zecstack-any")
+        issuer = next(d for d in docs if d["kind"] == "Issuer")
+        self.assertIn("dns01", issuer["spec"]["acme"]["solvers"][0])
 
-    def test_backend_region_lets_the_other_prometheus_scrape_it(self):
-        docs = self.region("sgp", "region-backend.yaml")
+    def test_backend_region_lets_the_monitoring_release_scrape_it(self):
+        docs = self.region("na", "region-backend.yaml")
         self.assertFalse(any("prometheus" in d["metadata"]["name"] or "grafana" in d["metadata"]["name"] for d in docs))
+        self.assertFalse([d for d in docs if "pir" in d["metadata"]["name"]])
         services = {d["metadata"]["name"] for d in docs if d["kind"] == "Service"}
-        self.assertTrue({"sgp-zecstack-metrics", "sgp-zecstack-zakura-metrics"} <= services)
-        zakura = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "sgp-zecstack-zakura")
+        self.assertTrue({"na-zecstack-metrics", "na-zecstack-zakura-metrics"} <= services)
+        zakura = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "na-zecstack-zakura")
         self.assertEqual(tomllib.loads(zakura["data"]["zakura.toml"])["metrics"]["endpoint_addr"], "0.0.0.0:9999")
         policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy")
         rule = next(r for r in policy["ingress"] if {"protocol": "TCP", "port": 9999} in r["ports"])
         self.assertEqual(rule["from"], [{"podSelector": {"matchLabels": {
             "app.kubernetes.io/component": "server", "app.kubernetes.io/name": "prometheus",
-            "app.kubernetes.io/instance": "fra"}}}])
+            "app.kubernetes.io/instance": "sentinel"}}}])
+        pods = {d["metadata"]["name"]: d["spec"]["template"]["spec"]["containers"][0]["resources"]
+                for d in docs if d["kind"] == "StatefulSet"}
+        self.assertEqual(pods["na-zecstack"]["requests"], {"cpu": "500m", "memory": "1Gi"})
+        self.assertEqual(pods["na-zecstack-zakura"]["requests"], {"cpu": "1", "memory": "4Gi"})
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        names = {p["backend"]["service"]["name"] for p in ingress["spec"]["rules"][0]["http"]["paths"]}
+        self.assertEqual(names, {"na-zecstack-node", "eu-zecstack-pir-query"})
         # Without monitoring or scrapedBy, the metrics endpoints stay off.
-        docs = self.region("sgp")
+        docs = self.region("na")
         self.assertFalse(any(d["metadata"]["name"].endswith("-metrics") for d in docs))
 
     def test_dashboard_filters_zecstack_metrics_by_region(self):
