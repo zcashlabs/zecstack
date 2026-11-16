@@ -1,3 +1,32 @@
-# Add after your deployment values with -f examples/monitoring.yaml.
+# A release with monitoring only: Prometheus, Grafana and Alertmanager for all
+# region releases in the namespace. No wallet backend. Each region release sets
+# monitoring.scrapedBy to this release's name.
+#   helm install sentinel charts/zecstack -n zecstack -f examples/monitoring.yaml
+# Label the node first: kubectl label node NODE zecstack-role=cp
+backend:
+  enabled: false
+ingress:
+  enabled: false
 monitoring:
   enabled: true
+  regions:
+    # The region with PIR. enhanceWorkers: its walletPir.enhanceSplit.workers.
+    - release: eu
+      pir: {query: true, publisher: true, enhanceWorkers: 2}
+    - release: ap
+  # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
+  alerts:
+    enabled: true
+    deployment: zecstack
+# Run on the control-plane node. It has a NoSchedule taint.
+prometheus:
+  server:
+    nodeSelector: {zecstack-role: cp}
+    tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+  alertmanager:
+    enabled: true
+    nodeSelector: {zecstack-role: cp}
+    tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+grafana:
+  nodeSelector: {zecstack-role: cp}
+  tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]

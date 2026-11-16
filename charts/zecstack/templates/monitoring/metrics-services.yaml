@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if include "zecstack.metrics" . }}
 apiVersion: v1
 kind: Service
@@ -31,5 +32,6 @@ spec:
     - name: metrics
       port: 9999
       targetPort: metrics
+{{- end }}
 {{- end }}
 {{- end }}

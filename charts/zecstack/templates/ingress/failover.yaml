@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if and .Values.ingress.enabled .Values.failover.enabled }}
 {{- $name := include "zecstack.name" . }}
 {{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
@@ -104,4 +105,5 @@ spec:
           kind: TraefikService
   tls:
     secretName: {{ $name }}-tls-{{ .Values.acme.environment }}
+{{- end }}
 {{- end }}

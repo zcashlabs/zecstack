@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if .Values.ingress.enabled }}
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -29,5 +30,6 @@ spec:
   issuerRef:
     name: {{ include "zecstack.name" . }}-{{ .Values.acme.environment }}
     kind: Issuer
+{{- end }}
 {{- end }}
 {{- end }}

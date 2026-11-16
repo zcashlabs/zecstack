@@ -7,6 +7,10 @@ imagePullSecrets: []
 # Mainnet or Testnet. Never change networks on an existing data volume.
 network: Mainnet
 
+# false: no wallet backend (ztreamer, Zakura, ingress) in this release. Use it
+# for a release that runs only monitoring for the region releases.
+backend:
+  enabled: true
 # direct: embedded Zakura; remote: separate Zakura StatefulSet.
 mode: direct
 remote:
@@ -109,7 +113,9 @@ monitoring:
     port: 9100
   # Other region releases in this namespace that this Prometheus scrapes
   # (ztreamer and Zakura). Each item: release (required), region (default:
-  # release), mode (default: remote).
+  # release), mode (default: remote), and pir for a release with PIR:
+  #   pir: {query: true, publisher: true, enhanceWorkers: 2}
+  # (enhanceWorkers: walletPir.enhanceSplit.workers of that release; 0: no split).
   regions: []
   # In a release without monitoring: the release whose Prometheus scrapes this
   # release. This turns on the metrics endpoints and lets that Prometheus in.

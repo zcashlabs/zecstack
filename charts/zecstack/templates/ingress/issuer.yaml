@@ -1,3 +1,4 @@
+{{- if .Values.backend.enabled }}
 {{- if .Values.ingress.enabled }}
 apiVersion: cert-manager.io/v1
 kind: Issuer
@@ -29,4 +30,5 @@ spec:
           ingress:
             ingressClassName: traefik
       {{- end }}
+{{- end }}
 {{- end }}
