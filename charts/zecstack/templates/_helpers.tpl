@@ -74,3 +74,9 @@ monitoring.scrapedBy names the release whose Prometheus scrapes it. */}}
       app.kubernetes.io/instance: {{ . }}
 {{- end }}
 {{- end -}}
+
+{{/* Public names of this release: host, then hosts. */}}
+{{- define "zecstack.hosts" -}}
+{{- $hosts := prepend (.Values.hosts | default list) (required "Set host to your public DNS name" .Values.host) | uniq -}}
+{{- toJson $hosts -}}
+{{- end -}}

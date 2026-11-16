@@ -80,8 +80,9 @@ class ChartTests(unittest.TestCase):
                 self.assertEqual("staging" in acme["server"], environment == "staging")
                 self.assertEqual(acme["solvers"][0]["http01"]["ingress"]["ingressClassName"], "traefik")
                 paths = ingress["spec"]["rules"][0]["http"]["paths"]
-                self.assertEqual(len(paths), 1)
-                self.assertEqual(paths[0]["path"], "/cash.z.wallet.sdk.rpc.CompactTxStreamer/")
+                self.assertEqual([p["path"] for p in paths], ["/cash.z.wallet.sdk.rpc.CompactTxStreamer/", "/health"])
+                self.assertEqual(paths[1]["pathType"], "Exact")
+                self.assertEqual(paths[1]["backend"], paths[0]["backend"])
                 service = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == paths[0]["backend"]["service"]["name"])
                 self.assertEqual(service["metadata"]["annotations"]["traefik.ingress.kubernetes.io/service.serversscheme"], "h2c")
                 self.assertEqual(service["spec"]["type"], "ClusterIP")
@@ -282,6 +283,26 @@ class ChartTests(unittest.TestCase):
                       and d["metadata"]["name"].endswith("-datasource"))
         self.assertEqual(yaml.safe_load(config["data"]["prometheus.yaml"])["datasources"][0]["url"],
                          "http://custom-prometheus:80")
+
+
+class HostTests(unittest.TestCase):
+    def test_extra_hosts_share_the_certificate_and_routes(self):
+        result = render("hosts={rpc.example.com,lightwallet.example.com,eu.example.com}")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        names = ["lightwallet.example.com", "rpc.example.com", "eu.example.com"]
+        certificate = next(d for d in docs if d["kind"] == "Certificate")
+        self.assertEqual(certificate["spec"]["dnsNames"], names)
+        ingress = next(d for d in docs if d["kind"] == "Ingress")
+        self.assertEqual(ingress["spec"]["tls"][0]["hosts"], names)
+        self.assertEqual([r["host"] for r in ingress["spec"]["rules"]], names)
+        paths = {tuple(p["path"] for p in r["http"]["paths"]) for r in ingress["spec"]["rules"]}
+        self.assertEqual(paths, {("/cash.z.wallet.sdk.rpc.CompactTxStreamer/", "/health")})
+
+    def test_bad_hosts_fail(self):
+        for override in ("hosts={a.example.com,a.example.com}", "hosts[0]="):
+            with self.subTest(override=override):
+                self.assertNotEqual(render(override).returncode, 0)
 
 
 class RegionTests(unittest.TestCase):
