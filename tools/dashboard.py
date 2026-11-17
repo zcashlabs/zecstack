@@ -234,6 +234,13 @@ NODE = 'node=~"$node"'
 HAS_REGION = 'region!=""'
 
 
+def node_container(agg, expr):
+    """`agg` by region of `expr` for the Zakura container. `expr` has `{c}` for the container
+    name. In remote mode it is the zakura container. A region without one runs an embedded Zakura
+    (direct mode): then it is the ztreamer container."""
+    return " or ".join(f"{agg} by (region) ({expr.format(c=c)})" for c in ("zakura", "ztreamer"))
+
+
 def sel(*matchers):
     m = ",".join(x for x in matchers if x)
     return "{" + m + "}" if m else ""
@@ -272,7 +279,7 @@ def overview():
         (HEIGHT, "Node height", "none"),
         (BEHIND_BEST, "Behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
         (INDEX_LAG, "Index lag", "none", pct((None, "green"), (15, "orange"), (30, "red"))),
-        ('max by (region) (zcash_net_peers{job="zakura"})', "Peers", "none", pct((None, "red"), (3, "orange"), (8, "green"))),
+        ('max by (region) (zcash_net_peers{job=~"zakura|ztreamer"})', "Peers", "none", pct((None, "red"), (3, "orange"), (8, "green"))),
         (by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])"), "gRPC req/s", "reqps"),
         (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])')} or 0 * {GRPC_BY_REGION}) / {GRPC_BY_REGION}",
          "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
@@ -406,12 +413,12 @@ def zakura():
     b = Board("zakura", *BOARDS[2][1:])
     b.row("Sync")
     b.line([
-        b.series("Verified height", 8, [('max by (region) (zcash_chain_verified_block_height{job="zakura"})', "{{region}}")],
+        b.series("Verified height", 8, [('max by (region) (zcash_chain_verified_block_height{job=~"zakura|ztreamer"})', "{{region}}")],
                  "Highest verified block per region.", "none"),
         b.series("Behind the network", 8, [("max by (region) (sync_estimated_distance_to_tip)", "{{region}}")],
                  "The node's estimate of how many blocks the network is ahead.", "none"),
         b.series("Blocks verified per hour", 8,
-                 [('sum by (region) (increase(zcash_chain_verified_block_total{job="zakura"}[1h]))', "{{region}}")],
+                 [('sum by (region) (increase(zcash_chain_verified_block_total{job=~"zakura|ztreamer"}[1h]))', "{{region}}")],
                  "About 48 per hour at the tip (75 s blocks).", "none"),
     ])
     b.line([
@@ -428,21 +435,21 @@ def zakura():
     ])
     b.row("Peers")
     b.line([
-        b.series("Connected peers", 8, [('max by (region) (zcash_net_peers{job="zakura"})', "{{region}}")],
+        b.series("Connected peers", 8, [('max by (region) (zcash_net_peers{job=~"zakura|ztreamer"})', "{{region}}")],
                  "Connected Zcash peers."),
         b.series("Handshake failures", 8,
                  [("sum by (region, reason) (rate(zcash_net_peer_handshake_failures_total[15m]))", "{{region}} {{reason}}")],
                  "Failed peer handshakes per second, by reason.", "ops"),
         b.series("Peer network traffic", 8,
-                 [('sum by (region) (rate(zcash_net_in_bytes_total{job="zakura"}[5m]))', "{{region}} received"),
-                  ('-sum by (region) (rate(zcash_net_out_bytes_total{job="zakura"}[5m]))', "{{region}} sent")],
+                 [('sum by (region) (rate(zcash_net_in_bytes_total{job=~"zakura|ztreamer"}[5m]))', "{{region}} received"),
+                  ('-sum by (region) (rate(zcash_net_out_bytes_total{job=~"zakura|ztreamer"}[5m]))', "{{region}} sent")],
                  "Zcash peer-to-peer bytes per second. Sent is below zero.", "Bps"),
     ])
     b.row("Mempool")
     b.line([
-        b.series("Mempool transactions", 8, [('max by (region) (zcash_mempool_size_transactions{job="zakura"})', "{{region}}")],
+        b.series("Mempool transactions", 8, [('max by (region) (zcash_mempool_size_transactions{job=~"zakura|ztreamer"})', "{{region}}")],
                  "Transactions in the mempool."),
-        b.series("Mempool size", 8, [('max by (region) (zcash_mempool_size_bytes{job="zakura"})', "{{region}}")],
+        b.series("Mempool size", 8, [('max by (region) (zcash_mempool_size_bytes{job=~"zakura|ztreamer"})', "{{region}}")],
                  "Serialized size of the mempool.", "bytes"),
         b.series("Mempool verified and rejected", 8,
                  [("sum by (region) (rate(mempool_verified_transactions_total[15m]))", "{{region}} verified"),
@@ -474,10 +481,10 @@ def zakura():
     ])
     b.row("Container")
     b.line([
-        b.series("Zakura CPU", 12, [('sum by (region) (rate(container_cpu_usage_seconds_total{container="zakura"}[5m]))', "{{region}}")],
-                 "CPU cores that the zakura container uses.", "short"),
-        b.series("Zakura memory", 12, [('max by (region) (container_memory_working_set_bytes{container="zakura"})', "{{region}}")],
-                 "Working set of the zakura container (the value the kernel uses for the limit).", "bytes"),
+        b.series("Zakura CPU", 12, [(node_container("sum", 'rate(container_cpu_usage_seconds_total{{container="{c}"}}[5m])'), "{{region}}")],
+                 "CPU cores of the zakura container. With an embedded Zakura (direct mode): the ztreamer container.", "short"),
+        b.series("Zakura memory", 12, [(node_container("max", 'container_memory_working_set_bytes{{container="{c}"}}'), "{{region}}")],
+                 "Working set of the zakura container (the value the kernel uses for the limit). With an embedded Zakura (direct mode): the ztreamer container.", "bytes"),
     ])
     return b
 

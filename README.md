@@ -4,6 +4,8 @@ Use this Helm chart to run a Zcash wallet server on Kubernetes.
 
 Run ztreamer with an embedded Zakura node or a separate node. Add PIR services, snapshot restore, TLS ingress, Prometheus, and Grafana as needed.
 
+The PIR publisher runs in the pod of the Zakura node: the ztreamer pod with an embedded node (`mode: direct`), or the Zakura pod (`mode: remote`). To move a remote-mode release to direct mode without a copy of the node state, set `zakura.storage.existingClaim` to the Zakura volume of that release (see `values.yaml`).
+
 See the [chart values](charts/zecstack/values.yaml), [examples](examples), and [development instructions](DEVELOPMENT.md).
 
 ## Regions

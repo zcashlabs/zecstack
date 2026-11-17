@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import ssl
 import threading
+import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.error
 import unittest
@@ -130,8 +131,69 @@ class PirTests(unittest.TestCase):
         pvc = next(d for d in docs if d['kind'] == 'PersistentVolumeClaim' and d['metadata']['name'].endswith('-pir-publisher'))
         self.assertEqual(pvc['metadata']['annotations']['helm.sh/resource-policy'], 'keep')
 
+    def test_direct_publisher_shares_the_ztreamer_pod(self):
+        result = self.render('--set', 'mode=direct', '--set', 'walletPir.publisher.enabled=true',
+                             '--set', 'zakura.storage.existingClaim=data-trial-zecstack-zakura-0',
+                             '--set', 'monitoring.scrapedBy=sentinel')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = list(yaml.safe_load_all(result.stdout))
+        names = {d['metadata']['name'] for d in docs if d['kind'] == 'StatefulSet'}
+        self.assertNotIn('trial-zecstack-zakura', names)
+        sts = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'] == 'trial-zecstack')
+        pod = sts['spec']['template']['spec']
+        containers = {c['name']: c for c in pod['containers']}
+        self.assertEqual(set(containers), {'ztreamer', 'pir-publisher', 'pir-https'})
+        self.assertIn('checksum/publisher', sts['spec']['template']['metadata']['annotations'])
+        # The node writes the cookie, the publisher only reads it; the cookie stays in memory.
+        mounts = {c: {m['name']: m for m in containers[c]['volumeMounts']} for c in containers}
+        self.assertNotIn('readOnly', mounts['ztreamer']['rpc-cookie'])
+        self.assertTrue(mounts['pir-publisher']['rpc-cookie']['readOnly'])
+        self.assertNotIn('rpc-cookie', mounts['pir-https'])
+        volumes = {v['name']: v for v in pod['volumes']}
+        self.assertEqual(volumes['rpc-cookie']['emptyDir']['medium'], 'Memory')
+        # The Zakura state and identity stay on the existing claim, at the remote-mode paths.
+        self.assertEqual(volumes['zakura-data']['persistentVolumeClaim']['claimName'], 'data-trial-zecstack-zakura-0')
+        self.assertEqual(mounts['ztreamer']['zakura-data']['mountPath'], '/var/lib/zakura')
+        config = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'trial-zecstack')
+        toml = tomllib.loads(config['data']['zakura.toml'])
+        self.assertEqual(toml['state']['cache_dir'], '/var/lib/zakura/state')
+        self.assertEqual(toml['network']['identity_dir'], '/var/lib/zakura/identity')
+        # Node RPC is loopback only; the publisher uses the authenticated admin listener.
+        self.assertEqual(toml['rpc']['listen_addr'], '127.0.0.1:8232')
+        self.assertEqual(toml['rpc']['admin_listen_addr'], '127.0.0.1:8231')
+        self.assertEqual(toml['rpc']['cookie_dir'], '/run/zakura-rpc')
+        self.assertNotIn('metrics', toml)
+        self.assertNotIn('tracing', toml)
+        self.assertFalse([d for d in docs if d['kind'] == 'Service' and d['metadata']['name'] == 'trial-zecstack-zakura'])
+        # The publisher Services select the ztreamer pod.
+        selector = sts['spec']['selector']['matchLabels']
+        for name in ('trial-zecstack-pir-publisher', 'trial-zecstack-pir-publisher-metrics'):
+            service = next(d for d in docs if d['kind'] == 'Service' and d['metadata']['name'] == name)
+            self.assertEqual(service['spec']['selector'], selector, name)
+        pvc = next(d for d in docs if d['kind'] == 'PersistentVolumeClaim' and d['metadata']['name'] == 'trial-zecstack-pir-publisher')
+        self.assertEqual(pvc['metadata']['annotations']['helm.sh/resource-policy'], 'keep')
+        # Only PIR pods reach the publications; wallet gRPC stays open.
+        policy = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'] == 'trial-zecstack')
+        self.assertEqual(policy['spec']['podSelector']['matchLabels'], selector)
+        rules = {tuple(p['port'] for p in r['ports']): r for r in policy['spec']['ingress']}
+        self.assertNotIn('from', rules[(9067,)])
+        self.assertIn('pir-query', rules[(8443,)]['from'][0]['podSelector']['matchExpressions'][0]['values'])
+        self.assertIn((9999, 9190), rules)
+        self.assertNotIn(8231, [p for r in rules for p in r])
+        self.assertNotIn(8232, [p for r in rules for p in r])
+
+    def test_direct_mode_without_a_claim_keeps_the_state_in_the_ztreamer_volume(self):
+        result = self.render('--set', 'mode=direct', '--set', 'walletPir.publisher.enabled=true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = list(yaml.safe_load_all(result.stdout))
+        config = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'trial-zecstack')
+        toml = tomllib.loads(config['data']['zakura.toml'])
+        self.assertEqual(toml['state']['cache_dir'], '/var/lib/ztreamer/zakura')
+        sts = next(d for d in docs if d['kind'] == 'StatefulSet' and d['metadata']['name'] == 'trial-zecstack')
+        self.assertNotIn('zakura-data', {v['name'] for v in sts['spec']['template']['spec']['volumes']})
+
     def test_invalid_pir_configuration_is_rejected(self):
-        for override in ('mode=direct,walletPir.publisher.enabled=true',
+        for override in ('zakura.storage.existingClaim=old-zakura',
                          'walletPir.query.config.management_listen=0.0.0.0:18081',
                          'walletPir.query.config.public_listen=0.0.0.0:8090',
                          'walletPir.query.replicas=2'):

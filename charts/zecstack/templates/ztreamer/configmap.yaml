@@ -8,13 +8,24 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 data:
   zakura.toml: |
+    {{- $root := ternary "/var/lib/zakura" "/var/lib/ztreamer" (ne .Values.zakura.storage.existingClaim "") }}
     [network]
     network = {{ .Values.network | quote }}
-    identity_dir = "/var/lib/ztreamer/identity"
+    identity_dir = "{{ $root }}/identity"
 
     [state]
-    cache_dir = "/var/lib/ztreamer/zakura"
+    cache_dir = "{{ $root }}/{{ if .Values.zakura.storage.existingClaim }}state{{ else }}zakura{{ end }}"
     ephemeral = false
     storage_mode = "archive"
+    {{- if .Values.walletPir.publisher.enabled }}
+
+    # The PIR publisher in this pod reads the admin RPC with the cookie.
+    # Both listeners are loopback only: no other pod reaches node RPC.
+    [rpc]
+    listen_addr = "127.0.0.1:{{ include "zecstack.rpcPort" . }}"
+    enable_cookie_auth = false
+    admin_listen_addr = "127.0.0.1:8231"
+    cookie_dir = "/run/zakura-rpc"
+    {{- end }}
 {{- end }}
 {{- end }}
