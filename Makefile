@@ -21,4 +21,4 @@ package:
 	$(HELM) package $(CHART) --destination dist
 
 dashboard:
-	$(PYTHON) tools/dashboard.py $(CHART)/files/overview.json
+	$(PYTHON) tools/dashboard.py $(CHART)/files/dashboards

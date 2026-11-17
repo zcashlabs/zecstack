@@ -1,0 +1,72 @@
+{
+  "uid": "zecstack-pir",
+  "title": "Zecstack wallet PIR",
+  "description": "Wallet PIR: product readiness, memory, publisher heights.",
+  "schemaVersion": 39,
+  "version": 5,
+  "tags": [
+    "zecstack"
+  ],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "editable": false,
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "zecstack"
+      ],
+      "asDropdown": false,
+      "title": "Zecstack",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "region",
+        "label": "Region",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "zecstack-prometheus"
+        },
+        "query": {
+          "query": "label_values(up{region!=\"\"}, region)",
+          "refId": "region"
+        },
+        "definition": "label_values(up{region!=\"\"}, region)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {"id":1,"type":"row","title":"Readiness","collapsed":false,"datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":0,"w":24,"h":1},"panels":[]},
+    {"id":2,"title":"PIR product readiness","type":"state-timeline","description":"Red: the product refuses wallet requests (503) until its data and authority are fresh.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":1,"w":12,"h":7},"targets":[{"refId":"A","expr":"max by (product) (pir_product_ready{region=~\"$region\",role=~\"query-server|enhance-ingress\"})","legendFormat":"{{product}}"}],"fieldConfig":{"defaults":{"unit":"short","mappings":[{"type":"value","options":{"0":{"text":"Not ready","color":"red","index":0},"1":{"text":"Ready","color":"green","index":1}}}],"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]},"custom":{"fillOpacity":80,"lineWidth":0}},"overrides":[]},"options":{"showValue":"never","mergeValues":true,"rowHeight":0.85,"alignValue":"center","legend":{"showLegend":false}}},
+    {"id":3,"title":"Enhance roles","type":"state-timeline","description":"Split Enhance only. Ingress needs a ready router; the router needs ready workers.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":12,"y":1,"w":12,"h":7},"targets":[{"refId":"A","expr":"label_replace(pir_ready{region=~\"$region\",job=\"pir-enhance\"}, \"pod\", \"$1\", \"instance\", \".*pir-enhance-([a-z]+-[0-9]+)\\\\..*\")","legendFormat":"{{pod}}"}],"fieldConfig":{"defaults":{"unit":"short","mappings":[{"type":"value","options":{"0":{"text":"Not ready","color":"red","index":0},"1":{"text":"Ready","color":"green","index":1}}}],"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]},"custom":{"fillOpacity":80,"lineWidth":0}},"overrides":[]},"options":{"showValue":"never","mergeValues":true,"rowHeight":0.85,"alignValue":"center","legend":{"showLegend":false}}},
+    {"id":4,"type":"row","title":"Memory","collapsed":false,"datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":8,"w":24,"h":1},"panels":[]},
+    {"id":5,"title":"PIR memory by process (anonymous)","type":"timeseries","description":"Resident anonymous memory. File cache is not included; the kernel can reclaim it.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":9,"w":12,"h":8},"targets":[{"refId":"A","expr":"sum by (role) (pir_cgroup_anon_bytes{region=~\"$region\",job!=\"pir-enhance\"})","legendFormat":"{{role}}"},{"refId":"B","expr":"label_replace(pir_cgroup_anon_bytes{region=~\"$region\",job=\"pir-enhance\"}, \"pod\", \"$1\", \"instance\", \".*pir-enhance-([a-z]+-[0-9]+)\\\\..*\")","legendFormat":"enhance {{pod}}"}],"fieldConfig":{"defaults":{"unit":"bytes","custom":{"lineWidth":1,"fillOpacity":25,"showPoints":"never","spanNulls":true,"drawStyle":"line","stacking":{"mode":"normal","group":"A"}}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":6,"title":"PIR memory against limit","type":"timeseries","description":"Highest container memory use as a share of its limit, including file cache.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":12,"y":9,"w":6,"h":8},"targets":[{"refId":"A","expr":"max by (role) (pir_cgroup_memory_bytes{region=~\"$region\"} / pir_cgroup_memory_limit_bytes{region=~\"$region\"})","legendFormat":"{{role}}"}],"fieldConfig":{"defaults":{"unit":"percentunit","max":1,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":0.8},{"color":"red","value":0.95}]},"custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line","thresholdsStyle":{"mode":"line"}}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":7,"title":"PIR memory-limit kills","type":"timeseries","description":"Total kills by the container memory limit since the container started.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":18,"y":9,"w":6,"h":8},"targets":[{"refId":"A","expr":"sum by (role) (pir_cgroup_oom_kills_total{region=~\"$region\"})","legendFormat":"{{role}}"}],"fieldConfig":{"defaults":{"unit":"short","custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line"}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":8,"type":"row","title":"Publisher","collapsed":false,"datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":17,"w":24,"h":1},"panels":[]},
+    {"id":9,"title":"Publisher backfill and chain height","type":"timeseries","description":"Publisher journal, node and last publication heights per product.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":18,"w":16,"h":8},"targets":[{"refId":"A","expr":"pir_backfill_height{region=~\"$region\"}","legendFormat":"{{product}} journal"},{"refId":"B","expr":"pir_chain_height{region=~\"$region\"}","legendFormat":"{{product}} node"},{"refId":"C","expr":"pir_publication_height{region=~\"$region\"}","legendFormat":"{{product}} published"}],"fieldConfig":{"defaults":{"unit":"none","custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line"}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":10,"title":"Publication lag","type":"timeseries","description":"Blocks between the node and the last publication. Alert above 20.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":16,"y":18,"w":8,"h":8},"targets":[{"refId":"A","expr":"max by (region) (pir_chain_height{region=~\"$region\"}) - on (region) group_right max by (region, product) (pir_publication_height{region=~\"$region\"})","legendFormat":"{{region}} {{product}}"}],"fieldConfig":{"defaults":{"unit":"none","custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line"}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":11,"type":"row","title":"Volumes","collapsed":false,"datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":26,"w":24,"h":1},"panels":[]},
+    {"id":12,"title":"Host available memory","type":"timeseries","description":"MemAvailable on the node of each PIR process.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":0,"y":27,"w":12,"h":8},"targets":[{"refId":"A","expr":"min by (role) (pir_host_memory_available_bytes{region=~\"$region\"})","legendFormat":"{{role}} node"}],"fieldConfig":{"defaults":{"unit":"bytes","custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line"}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}},
+    {"id":13,"title":"PIR disk free space","type":"timeseries","description":"Free bytes on the filesystem of each PIR volume.","datasource":{"type":"prometheus","uid":"zecstack-prometheus"},"gridPos":{"x":12,"y":27,"w":12,"h":8},"targets":[{"refId":"A","expr":"min by (role) (pir_disk_free_bytes{region=~\"$region\"})","legendFormat":"{{role}} volume"}],"fieldConfig":{"defaults":{"unit":"bytes","custom":{"lineWidth":1,"fillOpacity":10,"showPoints":"never","spanNulls":true,"drawStyle":"line"}},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"right","calcs":["lastNotNull","max"]},"tooltip":{"mode":"multi","sort":"desc"}}}
+  ]
+}

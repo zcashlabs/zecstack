@@ -1,6 +1,7 @@
 """Render the chart and verify deployment contracts without a cluster."""
 from pathlib import Path
 import json
+import re
 import subprocess
 import tomllib
 import unittest
@@ -237,7 +238,9 @@ class ChartTests(unittest.TestCase):
                 datasource = yaml.safe_load(configs["second-zecstack-datasource"]["prometheus.yaml"])
                 ds = datasource["datasources"][0]
                 self.assertEqual(ds["url"], "http://second-prometheus-server:80")
-                dashboard = json.loads(configs["second-zecstack-dashboard"]["overview.json"])
+                self.assertEqual(set(configs["second-zecstack-dashboard"]),
+                                 {f"{k}.json" for k in ("overview", "traffic", "zakura", "ztreamer", "pir", "hosts")})
+                dashboard = json.loads(configs["second-zecstack-dashboard"]["pir.json"])
                 self.assertTrue(dashboard["panels"])
                 self.assertTrue(all(p["datasource"]["uid"] == ds["uid"] for p in dashboard["panels"]))
                 host = [t["expr"] for p in dashboard["panels"] for t in p.get("targets", [])
@@ -271,13 +274,45 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(jobs["traefik"]["dns_sd_configs"], [{
             "names": [service["metadata"]["name"] + ".kube-system.svc.cluster.local"], "type": "A", "port": 9100}])
         dashboard = json.loads(next(d for d in docs if d["kind"] == "ConfigMap"
-                                    and d["metadata"]["name"].endswith("-dashboard"))["data"]["overview.json"])
+                                    and d["metadata"]["name"].endswith("-dashboard"))["data"]["traffic.json"])
         exprs = [t["expr"] for p in dashboard["panels"] for t in p.get("targets", [])]
         self.assertTrue(any("traefik_service_requests_total" in e for e in exprs))
         ids = [p["id"] for p in dashboard["panels"]]
         self.assertEqual(len(ids), len(set(ids)))
         docs = self.manifests("monitoring.enabled=true")
         self.assertFalse(any(d["metadata"]["name"].endswith("traefik-metrics") for d in docs))
+
+    def test_cluster_monitoring_reads_nodes_and_kubelet_metrics_only(self):
+        on = ("monitoring.enabled=true", "monitoring.traefik.enabled=true", "monitoring.cluster.enabled=true",
+              "prometheus.serviceAccounts.server.create=true", "prometheus.server.automountServiceAccountToken=true",
+              "prometheus.prometheus-node-exporter.enabled=true", "prometheus.kube-state-metrics.enabled=true",
+              "prometheus.prometheus-node-exporter.service.listenOnAllInterfaces=false")
+        docs = self.manifests(*on)
+        ours = [d for d in docs if d["kind"] in ("ClusterRole", "Role")
+                and d["metadata"]["name"].endswith("-prometheus-read")]
+        rules = {d["kind"]: d["rules"] for d in ours}
+        self.assertEqual(rules["ClusterRole"], [
+            {"apiGroups": [""], "resources": ["nodes"], "verbs": ["get", "list", "watch"]},
+            {"apiGroups": [""], "resources": ["nodes/metrics"], "verbs": ["get"]}])
+        self.assertEqual(rules["Role"], [{"apiGroups": [""], "resources": ["pods"], "verbs": ["list", "watch"]}])
+        self.assertNotIn("nodes/proxy", json.dumps([d.get("rules") for d in docs if "Role" in d["kind"]]))
+        binding = next(d for d in docs if d["kind"] == "ClusterRoleBinding"
+                       and d["metadata"]["name"].endswith("-prometheus-read"))
+        prometheus = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"].endswith("prometheus-server"))
+        self.assertEqual(binding["subjects"][0]["name"], prometheus["spec"]["template"]["spec"]["serviceAccountName"])
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and "prometheus.yml" in (d.get("data") or {}))
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        self.assertTrue({"node", "kubelet", "kube-state-metrics", "traefik"} <= set(jobs))
+        self.assertEqual(jobs["traefik"]["relabel_configs"][-1], {"source_labels": ["__meta_kubernetes_pod_node_name"],
+                                                                  "target_label": "node"})
+        for job in ("node", "kubelet"):
+            labels = {r.get("target_label"): r for r in jobs[job]["relabel_configs"]}
+            self.assertEqual(labels["region"]["source_labels"], ["__meta_kubernetes_node_label_zecstack_region"])
+        self.assertEqual(jobs["kubelet"]["metrics_path"], "/metrics/cadvisor")
+        # Off by default; on without its ServiceAccount token, the schema refuses it.
+        self.assertFalse(any(d["metadata"]["name"].endswith("-prometheus-read")
+                             for d in self.manifests("monitoring.enabled=true")))
+        self.assertNotEqual(render("monitoring.enabled=true", "monitoring.cluster.enabled=true").returncode, 0)
 
     def test_monitoring_uses_overridden_prometheus_service_name(self):
         docs = self.manifests("monitoring.enabled=true", "prometheus.server.fullnameOverride=custom-prometheus")
@@ -498,13 +533,24 @@ class RegionTests(unittest.TestCase):
         docs = self.region("na")
         self.assertFalse(any(d["metadata"]["name"].endswith("-metrics") for d in docs))
 
-    def test_dashboard_filters_zecstack_metrics_by_region(self):
-        dashboard = json.loads((ROOT / "charts/zecstack/files/overview.json").read_text())
-        self.assertEqual([v["name"] for v in dashboard["templating"]["list"]], ["region"])
-        for p in dashboard["panels"]:
-            for t in p.get("targets", []):
-                if "traefik_" not in t["expr"] and t["expr"] != "min by (job, region) (up)":
-                    self.assertIn('region=~"$region"', t["expr"], p["title"])
+    def test_dashboards_filter_zecstack_metrics_by_region(self):
+        for path in sorted((ROOT / "charts/zecstack/files/dashboards").glob("*.json")):
+            dashboard = json.loads(path.read_text())
+            names = [v["name"] for v in dashboard["templating"]["list"]]
+            self.assertEqual(names[0], "region", path.name)
+            self.assertEqual(dashboard["uid"], "zecstack-" + path.stem)
+            ids = [p["id"] for p in dashboard["panels"]]
+            self.assertEqual(len(ids), len(set(ids)), path.name)
+            for p in dashboard["panels"]:
+                for t in p.get("targets", []):
+                    expr = t["expr"]
+                    with self.subTest(dashboard=path.stem, panel=p["title"]):
+                        # Zecstack, node-exporter and kubelet metrics carry "region";
+                        # Traefik joins it through node_uname_info.
+                        if re.search(r'(?<![\w"])(zcash|ztreamer|zakura|pir|node|container)_', expr):
+                            self.assertIn('region=~"$region"', expr)
+                        if "node" in names and re.search(r'(?<![\w"])(node_(cpu|disk|network)|container)_', expr):
+                            self.assertIn('node=~"$node"', expr)
 
     def test_bad_region_settings_fail(self):
         for bad in ("region=Fra", "monitoring.scrapedBy=Fra", "monitoring.regions[0].region=sgp",
@@ -556,7 +602,7 @@ class DashboardTests(unittest.TestCase):
     def test_dashboard_json_matches_its_generator(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "overview.json"
-            subprocess.run(["python3", str(ROOT / "tools/dashboard.py"), str(out)], check=True)
-            self.assertEqual(out.read_text(), (ROOT / "charts/zecstack/files/overview.json").read_text(),
-                             "run `make dashboard`")
+            subprocess.run(["python3", str(ROOT / "tools/dashboard.py"), tmp], check=True)
+            made = {p.name: p.read_text() for p in Path(tmp).glob("*.json")}
+            have = {p.name: p.read_text() for p in (ROOT / "charts/zecstack/files/dashboards").glob("*.json")}
+            self.assertEqual(made, have, "run `make dashboard`")
