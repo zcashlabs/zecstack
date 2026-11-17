@@ -456,11 +456,11 @@ def zakura():
                   ("sum by (region) (rate(mempool_failed_verify_tasks_total[15m]))", "{{region}} failed")],
                  "Transactions per second.", "ops"),
     ])
-    b.row("RPC from ztreamer")
+    b.row("Node JSON-RPC")
     b.line([
         b.series("RPC requests by method", 12,
                  [("sum by (region, method) (rate(rpc_requests_total[5m]))", "{{region}} {{method}}")],
-                 "JSON-RPC calls per second. ztreamer reads blocks and the mempool here.", "reqps", stack=True),
+                 "JSON-RPC calls per second. Remote mode: ztreamer reads blocks and the mempool here. Direct mode: ztreamer reads in-process; only the PIR publisher calls RPC.", "reqps", stack=True),
         b.series("RPC errors by method", 6,
                  [('sum by (region, method) (rate(rpc_requests_total{status="error"}[5m]))', "{{region}} {{method}}")],
                  "Failed calls per second. getblock for a height above the tip is normal at the tip.", "reqps"),
