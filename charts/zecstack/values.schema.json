@@ -348,6 +348,14 @@
             }
           }
         },
+        "cluster": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"}
+          }
+        },
         "regions": {
           "type": "array",
           "items": {
@@ -709,6 +717,38 @@
   },
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "monitoring": {
+            "properties": {
+              "cluster": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]}
+            },
+            "required": ["cluster"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "monitoring": {"properties": {"enabled": {"const": true}}},
+          "prometheus": {
+            "required": ["serviceAccounts", "server"],
+            "properties": {
+              "serviceAccounts": {
+                "required": ["server"],
+                "properties": {
+                  "server": {"required": ["create"], "properties": {"create": {"const": true}}}
+                }
+              },
+              "server": {
+                "required": ["automountServiceAccountToken"],
+                "properties": {"automountServiceAccountToken": {"const": true}}
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

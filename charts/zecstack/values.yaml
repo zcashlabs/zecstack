@@ -123,6 +123,21 @@ monitoring:
     selector:
       app.kubernetes.io/name: traefik
     port: 9100
+  # Host, container and Kubernetes metrics for the Hosts and pods dashboard.
+  # Prometheus reads the Kubernetes API: the chart makes a ClusterRole (nodes:
+  # get, list, watch; nodes/metrics: get) and a Role in traefik.namespace (pods:
+  # list, watch). Jobs: node-exporter (each node's InternalIP, port 9100),
+  # kubelet cAdvisor (port 10250) and kube-state-metrics. Traefik targets then
+  # get a "node" label. Node label zecstack-region gives the "region" label.
+  # Also set:
+  #   prometheus.serviceAccounts.server.create: true
+  #   prometheus.server.automountServiceAccountToken: true
+  #   prometheus.prometheus-node-exporter.enabled: true   (hosts)
+  #   prometheus.kube-state-metrics.enabled: true         (pods)
+  # Keep node-exporter on the node IP (listenOnAllInterfaces: false) and let only
+  # the cluster network reach port 9100.
+  cluster:
+    enabled: false
   # Other region releases in this namespace that this Prometheus scrapes
   # (ztreamer and Zakura). Each item: release (required), region (default:
   # release), mode (default: remote), and pir for a release with PIR:

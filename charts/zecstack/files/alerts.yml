@@ -29,7 +29,8 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "The ztreamer index in {{ $labels.region }} is {{ $value }} blocks behind its node."}
       - alert: PublisherStale
-        expr: max by (region, product) (pir_chain_height - pir_publication_height) > 20
+        # Chain and publication heights have different "product" values: join on region.
+        expr: max by (region) (pir_chain_height) - on (region) group_right max by (region, product) (pir_publication_height) > 20
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "PIR {{ $labels.product }} in {{ $labels.region }}: last publication is {{ $value }} blocks behind the node."}
@@ -70,3 +71,38 @@ groups:
         expr: increase(pir_cgroup_oom_kills_total[15m]) > 0
         labels: {severity: warning}
         annotations: {summary: "The memory limit killed PIR {{ $labels.role }} in {{ $labels.region }}."}
+      # Hosts and pods (monitoring.cluster). Without node-exporter or kube-state-metrics they do not fire.
+      - alert: HostDiskSpaceLow
+        expr: |
+          max by (region, node, mountpoint) (1 - node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs|zfs"}
+            / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs|zfs"}) > 0.85
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node }}: {{ $labels.mountpoint }} is {{ $value | humanizePercentage }} full."}
+      - alert: HostRaidDegraded
+        expr: max by (region, node, device) (node_md_disks_required - ignoring (state) node_md_disks{state="active"}) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.node }}: RAID {{ $labels.device }} has {{ $value }} disk(s) missing. The next disk failure loses data."}
+      - alert: HostMemoryLow
+        expr: max by (region, node) (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.92
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node }} uses {{ $value | humanizePercentage }} of its memory."}
+      - alert: KubeNodeNotReady
+        expr: max by (node) (kube_node_status_condition{condition="Ready",status="true"}) == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "Kubernetes node {{ $labels.node }} is not ready."}
+      # Freshness: a ztreamer whose served tip is too old is not ready, and Traefik fails over.
+      - alert: PodNotReady
+        expr: |
+          max by (namespace, pod) (kube_pod_status_ready{condition="true"}) == 0
+          and on (namespace, pod) max by (namespace, pod) (kube_pod_status_phase{phase="Running"}) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "Pod {{ $labels.pod }} runs but is not ready for 15 minutes."}
+      - alert: PodRestarting
+        expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[1h])) > 2
+        labels: {severity: warning}
+        annotations: {summary: "Pod {{ $labels.pod }} restarted {{ $value | humanize }} times in 1 hour."}

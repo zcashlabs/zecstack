@@ -87,3 +87,10 @@ monitoring.scrapedBy names the release whose Prometheus scrapes it. */}}
 {{- $hosts := prepend (.Values.hosts | default list) (required "Set host to your public DNS name" .Values.host) | uniq -}}
 {{- toJson $hosts -}}
 {{- end -}}
+
+{{/* A map as a Kubernetes label selector string: "k1=v1,k2=v2". */}}
+{{- define "zecstack.labelSelector" -}}
+{{- $out := list -}}
+{{- range $k, $v := . }}{{ $out = append $out (printf "%s=%s" $k $v) }}{{ end -}}
+{{- join "," $out -}}
+{{- end -}}

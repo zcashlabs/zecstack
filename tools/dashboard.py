@@ -1,23 +1,35 @@
-"""Generate the Grafana dashboard. Usage: python3 tools/dashboard.py charts/zecstack/files/overview.json
+"""Generate the Grafana dashboards. Usage: python3 tools/dashboard.py charts/zecstack/files/dashboards
 
 Edit this file, not the JSON. `make dashboard` writes the JSON; a test checks that it matches.
+
+Dashboards (folder "Zecstack", linked to each other):
+  overview   Start here: one row per region, alerts, trends.
+  traffic    Wallet requests through Traefik, by region, service and status; failover.
+  zakura     Zakura nodes: sync, peers, mempool, RPC from ztreamer, state database.
+  ztreamer   ztreamer index: heights, pipeline and write times, containers.
+  pir        Wallet PIR: readiness, memory, publisher heights.
+  hosts      Hosts and pods: CPU, memory, disks, RAID, network, containers, Kubernetes.
+
+Hosts, containers, Kubernetes and per-region traffic need monitoring.cluster.
 """
 import json
 import re
 import sys
+from pathlib import Path
 
 DS = {"type": "prometheus", "uid": "zecstack-prometheus"}
-panels = []
-y = 0
-next_id = 1
 
 # Traefik service label: "<namespace>-<service>-<port>@kubernetes". Drop the provider suffix.
 WALLET = 'service!~".*acme-http-solver.*"'
+GRPC = 'service=~".*-(local|any)-9067@.*"'
+FAILOVER = 'service=~".*-any-9067@.*"'
 
+# Metrics with a "region" label: zecstack jobs (one release per region) and the
+# node/kubelet jobs (node label zecstack-region). The $region variable filters them.
+ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir|rpc|state|mempool|node|container)_[a-zA-Z0-9_]+)(\{[^}]*\})?')
 
-# Zecstack metrics carry a "region" label (one release per region). The $region
-# variable filters them; Traefik metrics have no region label.
-ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir)_[a-z0-9_]+)(\{[^}]*\})?')
+# Node -> region map from node-exporter targets. Traefik pods carry only "node".
+NODE_REGION = 'group by (node, region) (node_uname_info{region!=""})'
 
 
 def regional(expr):
@@ -26,8 +38,13 @@ def regional(expr):
         "," + m.group(2)[1:] if m.group(2) else "}"), expr)
 
 
+def by_region(expr, labels="region"):
+    """Sum a Traefik rate by region of the node that received the request."""
+    return f"sum by ({labels}) ({expr} * on (node) group_left (region) {NODE_REGION})"
+
+
 def svc(expr):
-    return f'label_replace({expr}, "service", "$1", "service", "(.*)@kubernetes")'
+    return f'label_replace({expr}, "service", "$1", "service", "(.*)@kubernetes.*")'
 
 
 # Enhance pod names: "<release>-pir-enhance-worker-0.<svc>:9191" -> "worker-0".
@@ -35,223 +52,633 @@ def pod(expr):
     return f'label_replace({expr}, "pod", "$1", "instance", ".*pir-enhance-([a-z]+-[0-9]+)\\\\..*")'
 
 
-def add(kind, title, w, h, targets, description="", unit="short", x=None, **extra):
-    global next_id
-    panel = {"id": next_id, "title": title, "type": kind, "description": description,
-             "datasource": DS, "gridPos": {"x": x, "y": y, "w": w, "h": h},
-             "targets": [{"refId": chr(65 + i), "expr": regional(e), "legendFormat": l, **o}
-                         for i, (e, l, *rest) in enumerate(targets) for o in [rest[0] if rest else {}]],
-             "fieldConfig": {"defaults": {"unit": unit, **extra.pop("defaults", {})},
-                             "overrides": extra.pop("overrides", [])},
-             "options": extra.pop("options", {"legend": {"displayMode": "list", "placement": "bottom"}})}
-    panel.update(extra)
-    next_id += 1
-    panels.append(panel)
-    return panel
-
-
-def row(title):
-    global y, next_id
-    panels.append({"id": next_id, "type": "row", "title": title, "collapsed": False,
-                   "datasource": DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": []})
-    next_id += 1
-    y += 1
-
-
-def line(row_items, h=8):
-    """Place panels left to right; widths must sum to 24."""
-    global y
-    x = 0
-    for item in row_items:
-        item["gridPos"]["x"], item["gridPos"]["y"] = x, y
-        x += item["gridPos"]["w"]
-    assert x == 24, [p["title"] for p in row_items]
-    y += h
+# Pod name "<release>-zecstack[-part]-N": region is the release (the default region label).
+def pod_region(expr):
+    return f'label_replace({expr}, "region", "$1", "pod", "(.+?)-zecstack(-.+)?-[0-9]+")'
 
 
 def thresholds(*steps):
     return {"mode": "absolute", "steps": [{"color": c, "value": v} for v, c in steps]}
 
 
-def stat(title, w, targets, description="", unit="short", steps=((None, "blue"),), mappings=None,
-         text="value", decimals=None, graph="area"):
-    defaults = {"thresholds": thresholds(*steps), "color": {"mode": "thresholds"}}
-    if mappings:
-        defaults["mappings"] = mappings
-    if decimals is not None:
-        defaults["decimals"] = decimals
-    return add("stat", title, w, 4, targets, description, unit, defaults=defaults,
-               options={"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
-                        "colorMode": "background" if mappings else "value", "graphMode": graph,
-                        "textMode": text, "justifyMode": "center", "orientation": "auto"})
-
-
-def series(title, w, targets, description="", unit="short", stack=False, bars=False, h=8, **extra):
-    custom = {"lineWidth": 1, "fillOpacity": 25 if stack else 10, "showPoints": "never",
-              "spanNulls": True, "drawStyle": "bars" if bars else "line"}
-    if stack:
-        custom["stacking"] = {"mode": "normal", "group": "A"}
-    defaults = {"custom": custom, **extra.pop("defaults", {})}
-    return add("timeseries", title, w, h, targets, description, unit, defaults=defaults,
-               options={"legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
-                        "tooltip": {"mode": "multi", "sort": "desc"}}, **extra)
+def color(name, fixed):
+    return {"matcher": {"id": "byName" if not name.startswith("/") else "byRegexp",
+                        "options": name.strip("/")},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": fixed}}]}
 
 
 READY = [{"type": "value", "options": {"0": {"text": "Not ready", "color": "red", "index": 0},
                                         "1": {"text": "Ready", "color": "green", "index": 1}}}]
 UP = [{"type": "value", "options": {"0": {"text": "Down", "color": "red", "index": 0},
                                      "1": {"text": "Up", "color": "green", "index": 1}}}]
+RAID = [{"type": "value", "options": {"0": {"text": "OK", "color": "green", "index": 0}}},
+        {"type": "range", "options": {"from": 1, "to": 99, "result": {"text": "Degraded", "color": "red", "index": 1}}}]
+
+BOARDS = [
+    ("overview", "Zecstack overview", "Start here. One row per region, firing alerts and trends."),
+    ("traffic", "Zecstack wallet traffic", "Wallet requests through Traefik: regions, services, status codes, latency, failover."),
+    ("zakura", "Zecstack Zakura nodes", "Zakura full nodes: sync, peers, mempool, RPC from ztreamer, state database."),
+    ("ztreamer", "Zecstack ztreamer index", "ztreamer: index height and lag, pipeline and write times, containers."),
+    ("pir", "Zecstack wallet PIR", "Wallet PIR: product readiness, memory, publisher heights."),
+    ("hosts", "Zecstack hosts and pods", "Hosts (node-exporter), containers (kubelet) and Kubernetes objects (kube-state-metrics)."),
+]
 
 
-def timeline(title, w, targets, description="", h=6):
-    return add("state-timeline", title, w, h, targets, description,
-               defaults={"mappings": READY, "color": {"mode": "thresholds"},
-                         "thresholds": thresholds((None, "red"), (1, "green")),
-                         "custom": {"fillOpacity": 80, "lineWidth": 0}},
-               options={"showValue": "never", "mergeValues": True, "rowHeight": 0.85,
-                        "alignValue": "center", "legend": {"showLegend": False}})
+class Board:
+    def __init__(self, key, title, description, node_var=False):
+        self.key, self.title, self.description = key, title, description
+        self.uid = f"zecstack-{key}"
+        self.panels, self.y, self.next_id = [], 0, 1
+        self.node_var = node_var
+
+    # ------------------------------------------------------------ primitives
+    def add(self, kind, title, w, h, targets, description="", unit="short", **extra):
+        panel = {"id": self.next_id, "title": title, "type": kind, "description": description,
+                 "datasource": DS, "gridPos": {"x": 0, "y": self.y, "w": w, "h": h},
+                 "targets": [{"refId": chr(65 + i), "expr": regional(e), "legendFormat": l, **o}
+                             for i, (e, l, *rest) in enumerate(targets) for o in [rest[0] if rest else {}]],
+                 "fieldConfig": {"defaults": {"unit": unit, **extra.pop("defaults", {})},
+                                 "overrides": extra.pop("overrides", [])},
+                 "options": extra.pop("options", {"legend": {"displayMode": "list", "placement": "bottom"}})}
+        panel.update(extra)
+        self.next_id += 1
+        self.panels.append(panel)
+        return panel
+
+    def row(self, title):
+        self.panels.append({"id": self.next_id, "type": "row", "title": title, "collapsed": False,
+                            "datasource": DS, "gridPos": {"x": 0, "y": self.y, "w": 24, "h": 1}, "panels": []})
+        self.next_id += 1
+        self.y += 1
+
+    def line(self, items, h=8):
+        """Place panels left to right; widths must sum to 24."""
+        x = 0
+        for item in items:
+            item["gridPos"]["x"], item["gridPos"]["y"] = x, self.y
+            x += item["gridPos"]["w"]
+        assert x == 24, [p["title"] for p in items]
+        self.y += h
+
+    # ------------------------------------------------------------ panel kinds
+    def stat(self, title, w, targets, description="", unit="short", steps=((None, "blue"),), mappings=None,
+             text="value", decimals=None, graph="area", h=4, links=None, no_value=None):
+        defaults = {"thresholds": thresholds(*steps), "color": {"mode": "thresholds"}}
+        if no_value is not None:
+            defaults["noValue"] = no_value
+        if mappings:
+            defaults["mappings"] = mappings
+        if decimals is not None:
+            defaults["decimals"] = decimals
+        if links:
+            defaults["links"] = links
+        return self.add("stat", title, w, h, targets, description, unit, defaults=defaults,
+                        options={"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                                 "colorMode": "background" if mappings else "value", "graphMode": graph,
+                                 "textMode": text, "justifyMode": "center", "orientation": "auto"})
+
+    def series(self, title, w, targets, description="", unit="short", stack=False, bars=False, h=8,
+               legend="right", **extra):
+        custom = {"lineWidth": 1, "fillOpacity": 25 if stack else 10, "showPoints": "never",
+                  "spanNulls": True, "drawStyle": "bars" if bars else "line"}
+        if stack:
+            custom["stacking"] = {"mode": "normal", "group": "A"}
+        defaults = extra.pop("defaults", {})
+        defaults["custom"] = {**custom, **defaults.get("custom", {})}
+        mode = "table" if legend == "right" else "list"
+        return self.add("timeseries", title, w, h, targets, description, unit, defaults=defaults,
+                        options={"legend": {"displayMode": mode, "placement": legend,
+                                            "calcs": ["lastNotNull", "max"] if legend == "right" else []},
+                                 "tooltip": {"mode": "multi", "sort": "desc"}}, **extra)
+
+    def timeline(self, title, w, targets, description="", h=6, mappings=READY,
+                 steps=((None, "red"), (1, "green"))):
+        return self.add("state-timeline", title, w, h, targets, description,
+                        defaults={"mappings": mappings, "color": {"mode": "thresholds"},
+                                  "thresholds": thresholds(*steps),
+                                  "custom": {"fillOpacity": 80, "lineWidth": 0}},
+                        options={"showValue": "never", "mergeValues": True, "rowHeight": 0.85,
+                                 "alignValue": "center", "legend": {"showLegend": False}})
+
+    def table(self, title, w, h, key, columns, description="", sort=None, links=None, width=None):
+        """Instant queries joined on `key`. columns: (expr, header, unit, extra field config)."""
+        targets = [(e, "", {"instant": True, "range": False, "format": "table"}) for e, *_ in columns]
+        overrides, rename, order = [], {}, {k: i for i, k in enumerate(key)}
+        fields = [f"Value #{chr(65 + i)}" if len(columns) > 1 else "Value" for i in range(len(columns))]
+        for i, (_, header, unit, *rest) in enumerate(columns):
+            field = fields[i]
+            rename[field] = header
+            order[field] = len(key) + i
+            props = [{"id": "unit", "value": unit}] + ([{"id": "custom.width", "value": width}] if width else [])
+            for k, v in (rest[0] if rest else {}).items():
+                props.append({"id": k, "value": v})
+            overrides.append({"matcher": {"id": "byName", "options": field}, "properties": props})
+        if links:
+            for name, url in links.items():
+                overrides.append({"matcher": {"id": "byName", "options": name},
+                                  "properties": [{"id": "links", "value": [{"title": url[0], "url": url[1]}]}]})
+        keep = key + fields
+        return self.add("table", title, w, h, targets, description,
+                        defaults={"custom": {"align": "auto", "cellOptions": {"type": "auto"}}},
+                        overrides=overrides,
+                        options={"showHeader": True, "cellHeight": "sm",
+                                 "sortBy": [{"displayName": sort or key[0], "desc": False}]},
+                        transformations=[
+                            {"id": "merge", "options": {}},
+                            {"id": "organize", "options": {
+                                "excludeByName": {"Time": True},
+                                "includeByName": {k: True for k in keep},
+                                "indexByName": order, "renameByName": rename}}])
+
+    # ------------------------------------------------------------ output
+    def json(self):
+        variables = [{
+            "name": "region", "label": "Region", "type": "query", "datasource": DS,
+            "query": {"query": 'label_values(up{region!=""}, region)', "refId": "region"},
+            "definition": 'label_values(up{region!=""}, region)', "refresh": 2, "sort": 1,
+            "multi": True, "includeAll": True, "allValue": ".*",
+            "current": {"text": "All", "value": "$__all"}}]
+        if self.node_var:
+            q = 'label_values(node_uname_info{region=~"$region"}, node)'
+            variables.append({
+                "name": "node", "label": "Node", "type": "query", "datasource": DS,
+                "query": {"query": q, "refId": "node"}, "definition": q, "refresh": 2, "sort": 1,
+                "multi": True, "includeAll": True, "allValue": ".*",
+                "current": {"text": "All", "value": "$__all"}})
+        return {"uid": self.uid, "title": self.title, "description": self.description,
+                "schemaVersion": 39, "version": 5,
+                "tags": ["zecstack"], "timezone": "browser", "refresh": "30s",
+                "time": {"from": "now-6h", "to": "now"}, "editable": False,
+                "links": [{"type": "dashboards", "tags": ["zecstack"], "asDropdown": False, "title": "Zecstack",
+                           "includeVars": True, "keepTime": True, "icon": "external link"}],
+                "templating": {"list": variables}, "panels": self.panels}
+
+    def write(self, directory):
+        dashboard = self.json()
+        # One panel per line keeps the JSON diff small.
+        head = json.dumps({k: v for k, v in dashboard.items() if k != "panels"}, indent=2)[:-2]
+        body = ",\n".join("    " + json.dumps(p, separators=(",", ":")) for p in self.panels)
+        (Path(directory) / f"{self.key}.json").write_text(head + ',\n  "panels": [\n' + body + "\n  ]\n}\n")
 
 
+# Chain height and publication height have different "product" values: join on region.
+PUB_LAG = ("max by (region) (pir_chain_height) - on (region) group_right "
+           "max by (region, product) (pir_publication_height)")
 PIR_PRODUCTS = 'pir_product_ready{role=~"query-server|enhance-ingress"}'
+HEIGHT = "max by (region) (zcash_chain_verified_block_height)"
+INDEX_LAG = f"{HEIGHT} - max by (region) (ztreamer_index_durable_block_height)"
+BEHIND_BEST = f"scalar(max(zcash_chain_verified_block_height)) - {HEIGHT}"
+FS = 'fstype=~"ext4|xfs|btrfs|zfs"'
+REQS = f"rate(traefik_service_requests_total{{{WALLET}}}[5m])"
+NODE = 'node=~"$node"'
+HAS_REGION = 'region!=""'
 
-# ---------------------------------------------------------------- at a glance
-row("At a glance")
-line([
-    stat("Chain tip", 4, [("max(zcash_chain_verified_block_height)", "")],
-         "Highest block that the node has verified.", graph="none"),
-    stat("Index lag", 4, [("max(max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height))", "")],
-         "Blocks that the node has and the ztreamer index does not have yet, worst region. Wallets see the index height.",
-         unit="none", steps=((None, "green"), (3, "orange"), (10, "red"))),
-    stat("Node behind network", 4, [("max(sync_estimated_distance_to_tip)", "")],
-         "The node's estimate of how many blocks the network is ahead.",
-         unit="none", steps=((None, "green"), (5, "orange"), (50, "red"))),
-    stat("Wallet requests", 4, [(f"sum(rate(traefik_service_requests_total{{{WALLET}}}[5m]))", "")],
-         "Requests per second through the ingress controller, all nodes. Needs monitoring.traefik.",
-         unit="reqps", decimals=2),
-    stat("Server errors", 4, [(f'100 * sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
-                               f"/ clamp_min(sum(rate(traefik_service_requests_total{{{WALLET}}}[5m])), 1e-9)", "")],
-         "Share of HTTP 5xx responses. A PIR product that is not ready answers 503.",
-         unit="percent", decimals=1, steps=((None, "green"), (1, "orange"), (5, "red"))),
-    stat("Certificate expiry", 4, [("min((traefik_tls_certs_not_after - time()) / 86400)", "")],
-         "Days until the first public TLS certificate expires. cert-manager renews 30 days before.",
-         unit="d", decimals=0, steps=((None, "red"), (14, "orange"), (25, "green")), graph="none"),
-], h=4)
-line([
-    stat("PIR products", 14, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
-         "Wallet-facing readiness of each PIR product. With a split Enhance, the Enhance value is its ingress.",
-         mappings=READY, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
-    stat("Scrape targets", 10, [("min by (job, region) (up)", "{{job}} {{region}}")],
-         "Down means Prometheus cannot read that job's metrics. It is not a wallet readiness check.",
-         mappings=UP, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
-], h=4)
 
-# ---------------------------------------------------------------- wallet traffic
-row("Wallet traffic (ingress controller)")
-line([
-    series("Requests by service", 12,
-           [(svc(f"sum by (service) (rate(traefik_service_requests_total{{{WALLET}}}[5m]))"), "{{service}}")],
-           "One series per Kubernetes Service. *-grpc is lightwalletd gRPC; *-pir-* is PIR.", "reqps", stack=True),
-    series("Responses by status code", 12,
-           [(f"sum by (code) (rate(traefik_service_requests_total{{{WALLET}}}[5m]))", "{{code}}")],
-           "gRPC calls show code 2 here (HTTP/2 success class); the gRPC status is in the stream trailer.",
-           "reqps", stack=True, bars=False,
-           overrides=[{"matcher": {"id": "byRegexp", "options": "5.."},
-                       "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]},
-                      {"matcher": {"id": "byRegexp", "options": "4.."},
-                       "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}]),
-])
-line([
-    series("Bytes sent to wallets", 8,
-           [(svc(f"sum by (service) (rate(traefik_service_responses_bytes_total{{{WALLET}}}[5m]))"), "{{service}}")],
-           "Response bytes per second.", "Bps", stack=True),
-    series("Mean request time", 8,
-           [(svc(f"sum by (service) (rate(traefik_service_request_duration_seconds_sum{{{WALLET}}}[5m])) "
-                 f"/ sum by (service) (rate(traefik_service_request_duration_seconds_count{{{WALLET}}}[5m]))"),
-             "{{service}}")],
-           "Mean time from request to the end of the response. Block streams count until the stream ends.", "s"),
-    series("Open connections", 8,
-           [("sum by (entrypoint) (traefik_open_connections)", "{{entrypoint}}")],
-           "Open client connections per entry point, all nodes."),
-])
+def sel(*matchers):
+    m = ",".join(x for x in matchers if x)
+    return "{" + m + "}" if m else ""
 
-# ---------------------------------------------------------------- PIR
-row("PIR")
-line([
-    timeline("PIR product readiness over time", 12, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
-             "Red: the product refuses wallet requests (503) until its data and authority are fresh.", h=7),
-    timeline("Enhance roles", 12, [(pod('pir_ready{job="pir-enhance"}'), "{{pod}}")],
-             "Split Enhance only. Ingress needs a ready router; the router needs ready workers.", h=7),
-], h=7)
-line([
-    series("PIR memory by process (anonymous)", 12,
-           [("sum by (role) (pir_cgroup_anon_bytes{job!=\"pir-enhance\"})", "{{role}}"),
-            (pod('pir_cgroup_anon_bytes{job="pir-enhance"}'), "enhance {{pod}}")],
-           "Resident anonymous memory. File cache is not included; the kernel can reclaim it.", "bytes", stack=True),
-    series("PIR memory against limit", 6,
-           [("max by (role) (pir_cgroup_memory_bytes / pir_cgroup_memory_limit_bytes)", "{{role}}")],
-           "Highest container memory use as a share of its limit, including file cache.", "percentunit",
-           defaults={"max": 1, "min": 0, "thresholds": thresholds((None, "green"), (0.8, "orange"), (0.95, "red")),
-                     "custom": {"thresholdsStyle": {"mode": "line"}, "lineWidth": 1, "fillOpacity": 10,
-                                "showPoints": "never", "spanNulls": True}}),
-    series("PIR memory-limit kills", 6,
-           [("sum by (role) (pir_cgroup_oom_kills_total)", "{{role}}")],
-           "Total kills by the container memory limit since the container started."),
-])
-line([
-    series("Publisher backfill and chain height", 24,
-           [("pir_backfill_height", "{{product}} journal"), ("pir_chain_height", "{{product}} node"),
-            ("pir_publication_height", "{{product}} published")],
-           "Publisher journal, node and last publication heights per product.", "none", h=7),
-], h=7)
 
-# ---------------------------------------------------------------- node and index
-row("Node and index")
-line([
-    series("Chain heights", 8,
-           [('max by (job, region) ({__name__="zcash_chain_verified_block_height",job=~"ztreamer|zakura"})', "{{region}} {{job}}"),
-            ("max by (region) (ztreamer_index_durable_block_height)", "{{region}} index")],
-           "Verified node height and durable index height.", "none"),
-    series("Mempool", 8,
-           [('max by (job, region) (zcash_mempool_size_transactions)', "{{region}} {{job}}")],
-           "Transactions waiting in the node's mempool.", "short"),
-    series("Peers", 8, [('max by (job, region) (zcash_net_peers{job=~"ztreamer|zakura"})', "{{region}} {{job}}")],
-           "Connected Zcash peers."),
-])
-line([
-    series("Peer network traffic", 8,
-           [("sum by (region) (rate(zcash_net_in_bytes_total[5m]))", "{{region}} received"),
-            ("-sum by (region) (rate(zcash_net_out_bytes_total[5m]))", "{{region}} sent")],
-           "Zcash peer-to-peer bytes per second. Sent is below zero.", "Bps"),
-    series("Node database size", 8, [("max by (region) (zakura_state_rocksdb_total_disk_size_bytes)", "{{region}}")],
-           "Zakura state database size on disk, per region.", "bytes"),
-    series("Index write time by stage", 8,
-           [("sum by (region, stage) (rate(ztreamer_index_write_seconds_sum[5m])) / sum by (region, stage) (rate(ztreamer_index_write_seconds_count[5m]))", "{{region}} {{stage}}")],
-           "Mean ztreamer index write time per stage.", "s"),
-])
+def cpu(by, f=""):
+    # clamp: rate() over a series younger than the window is too low (idle) at first.
+    return f'clamp_min(1 - avg by ({by}) (rate(node_cpu_seconds_total{sel('mode="idle"', f)}[5m])), 0)'
 
-# ---------------------------------------------------------------- hosts
-row("Hosts")
-line([
-    series("Host available memory", 8, [("min by (role) (pir_host_memory_available_bytes)", "{{role}} node")],
-           "MemAvailable on the node of each PIR process.", "bytes"),
-    series("PIR disk free space", 8, [("min by (role) (pir_disk_free_bytes)", "{{role}} volume")],
-           "Free bytes on the filesystem of each PIR volume.", "bytes"),
-    series("Source throughput", 8, [("sum by (region) (rate(ztreamer_pipeline_source_bytes[5m]))", "{{region}}")],
-           "Bytes per second that ztreamer reads from its block source.", "Bps"),
-])
 
-dashboard = {"uid": "zecstack-overview", "title": "Zecstack overview", "schemaVersion": 39, "version": 4,
-             "tags": ["zecstack"], "timezone": "browser", "refresh": "30s",
-             "time": {"from": "now-6h", "to": "now"}, "editable": False,
-             "templating": {"list": [{
-                 "name": "region", "label": "Region", "type": "query", "datasource": DS,
-                 "query": {"query": 'label_values(up{region!=""}, region)', "refId": "region"},
-                 "definition": 'label_values(up{region!=""}, region)', "refresh": 2, "sort": 1,
-                 "multi": True, "includeAll": True, "allValue": ".*",
-                 "current": {"text": "All", "value": "$__all"}}]},
-             "panels": panels}
-# One panel per line keeps the JSON diff small.
-head = json.dumps({k: v for k, v in dashboard.items() if k != "panels"}, indent=2)[:-2]
-body = ",\n".join("    " + json.dumps(p, separators=(",", ":")) for p in panels)
-with open(sys.argv[1], "w") as output:
-    output.write(head + ',\n  "panels": [\n' + body + "\n  ]\n}\n")
+def mem(by, f=""):
+    return f"max by ({by}) (1 - node_memory_MemAvailable_bytes{sel(f)} / node_memory_MemTotal_bytes{sel(f)})"
+
+
+def disk(by, f=""):
+    return f"max by ({by}) (1 - node_filesystem_avail_bytes{sel(FS, f)} / node_filesystem_size_bytes{sel(FS, f)})"
+
+
+def raid_missing(by, f=""):
+    return f'max by ({by}) (node_md_disks_required{sel(f)} - ignoring (state) node_md_disks{sel('state="active"', f)})'
+
+
+def pct(*steps):
+    return {"thresholds": thresholds(*steps), "custom": {"cellOptions": {"type": "color-text"}}}
+
+
+GRPC_BY_REGION = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])")
+
+
+def overview():
+    b = Board("overview", *BOARDS[0][1:])
+    b.row("Regions")
+    b.line([b.table("Regions", 24, 7, ["region"], [
+        (f'max by (region) ({pod_region("max by (pod) (kube_pod_status_ready{condition=\"true\",pod=~\".+-zecstack-0\"})")})', "gRPC ready", "none",
+         {"mappings": READY, "custom": {"cellOptions": {"type": "color-background"}}}),
+        (HEIGHT, "Node height", "none"),
+        (BEHIND_BEST, "Behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
+        (INDEX_LAG, "Index lag", "none", pct((None, "green"), (15, "orange"), (30, "red"))),
+        ('max by (region) (zcash_net_peers{job="zakura"})', "Peers", "none", pct((None, "red"), (3, "orange"), (8, "green"))),
+        (by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])"), "gRPC req/s", "reqps"),
+        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])')} or 0 * {GRPC_BY_REGION}) / {GRPC_BY_REGION}",
+         "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
+        (cpu("region", HAS_REGION), "CPU", "percentunit", pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
+        (mem("region", HAS_REGION), "Memory", "percentunit", pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
+        (disk("region", HAS_REGION), "Disk", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
+        (raid_missing("region", HAS_REGION), "RAID", "none", {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
+        (f'sum by (region) ({pod_region("sum by (pod) (increase(kube_pod_container_status_restarts_total{pod=~\".+-zecstack.*\"}[24h]))")})',
+         "Restarts 24h", "none", pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 0}),
+    ], "One row per region. gRPC ready is ztreamer readiness (freshness): when it is not ready, Traefik sends wallets "
+       "to another region. Served by other region: share of gRPC requests on this region's node that went to another "
+       "region's ztreamer. Click a region to open its node dashboard.",
+        width=112, links={"region": ("Zakura node", "/d/zecstack-zakura?${__url_time_range}&var-region=${__value.raw}")})], h=7)
+
+    b.row("At a glance")
+    b.line([
+        b.stat("Chain tip", 4, [("max(zcash_chain_verified_block_height)", "")],
+               "Highest block that a node has verified.", graph="none"),
+        b.stat("Firing alerts", 4, [('count(ALERTS{alertstate="firing"}) or vector(0)', "")],
+               "Alerts that Alertmanager sends to Slack now. The list is below.",
+               unit="none", steps=((None, "green"), (1, "red")), graph="none"),
+        b.stat("Wallet requests", 4, [(f"sum({REQS})", "")],
+               "Requests per second through Traefik, all nodes.", unit="reqps", decimals=2),
+        b.stat("Server errors", 4, [(f'100 * sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
+                                     f"/ clamp_min(sum({REQS}), 1e-9)", "")],
+               "Share of HTTP 5xx responses. A PIR product that is not ready answers 503.",
+               unit="percent", decimals=1, steps=((None, "green"), (1, "orange"), (5, "red"))),
+        b.stat("Certificate expiry", 4, [("min((traefik_tls_certs_not_after - time()) / 86400)", "")],
+               "Days until the first public TLS certificate expires. cert-manager renews 30 days before.",
+               unit="d", decimals=0, steps=((None, "red"), (14, "orange"), (25, "green")), graph="none"),
+        b.stat("Worst index lag", 4, [(f"max({INDEX_LAG})", "")],
+               "Blocks that a node has and its ztreamer index does not have yet, worst region. "
+               "The durable index trails by about 10 blocks by design.",
+               unit="none", steps=((None, "green"), (15, "orange"), (30, "red"))),
+    ], h=4)
+    b.line([
+        b.stat("PIR products", 12, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
+               "Wallet-facing readiness of each PIR product. With a split Enhance, the Enhance value is its ingress.",
+               mappings=READY, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
+        b.stat("Scrape targets down", 12, [('count by (job) (up == 0)', "{{job}}")],
+               "Metrics endpoints that Prometheus cannot read, by job.",
+               steps=((None, "green"), (1, "red")), text="value_and_name", graph="none", no_value="None"),
+    ], h=4)
+    b.line([b.table("Firing alerts", 24, 5, ["alertname", "severity", "region", "node", "pod"], [
+        ('max by (alertname, severity, region, node, pod) (ALERTS{alertstate="firing"})', "Firing", "none"),
+    ], "Alerts that fire now. Alertmanager also sends them to Slack.", sort="severity")], h=5)
+
+    b.row("Trends")
+    b.line([
+        b.series("gRPC requests by region", 12,
+                 [(by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])"), "{{region}}")],
+                 "Wallet gRPC requests per second by the region of the node that received them "
+                 "(Cloudflare steering).", "reqps", stack=True),
+        b.series("Blocks behind the best region", 12, [(BEHIND_BEST, "{{region}}")],
+                 "Highest verified height of all regions minus the height of each region. 0: in step.", "none"),
+    ])
+    return b
+
+
+def traffic():
+    b = Board("traffic", *BOARDS[1][1:])
+    b.row("Summary")
+    b.line([
+        b.stat("Wallet requests", 6, [(f"sum({REQS})", "")], "Requests per second, all nodes.", unit="reqps", decimals=2),
+        b.stat("Served by other region", 6,
+               [(f"sum(rate(traefik_service_requests_total{{{FAILOVER}}}[5m])) / clamp_min(sum(rate(traefik_service_requests_total{{{GRPC}}}[5m])), 1e-9)", "")],
+               "Share of gRPC requests that Traefik sent to another region's ztreamer, because the local one "
+               "was not ready.", unit="percentunit", decimals=1,
+               steps=((None, "green"), (0.01, "orange"), (0.5, "red"))),
+        b.stat("Server errors", 6, [(f'sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
+                                     f"/ clamp_min(sum({REQS}), 1e-9)", "")],
+               "Share of HTTP 5xx responses.", unit="percentunit", decimals=2,
+               steps=((None, "green"), (0.01, "orange"), (0.05, "red"))),
+        b.stat("Open connections", 6, [('sum(traefik_open_connections{entrypoint="websecure"})', "")],
+               "Open HTTPS client connections, all nodes.", graph="area"),
+    ], h=4)
+    b.row("By region (node that received the request)")
+    b.line([
+        b.series("Requests by region", 12, [(by_region(REQS), "{{region}}")],
+                 "Cloudflare sends each wallet to one region. Traefik on that node counts it.", "reqps", stack=True),
+        b.series("Requests served by another region", 12,
+                 [(by_region(f"rate(traefik_service_requests_total{{{FAILOVER}}}[5m])"), "{{region}}")],
+                 "gRPC requests that went to another region's ztreamer (failover). Usually 0.", "reqps", stack=True),
+    ])
+    b.line([
+        b.series("Latency p50 by region", 8,
+                 [(f"histogram_quantile(0.5, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', 'region, le')})", "{{region}}")],
+                 "Median gRPC request time. Buckets: 0.1, 0.3, 1.2, 5 s; values between are estimates. "
+                 "Block streams count until the stream ends.", "s"),
+        b.series("Latency p95 by region", 8,
+                 [(f"histogram_quantile(0.95, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', 'region, le')})", "{{region}}")],
+                 "95th percentile of gRPC request time. Long block streams make it high.", "s"),
+        b.timeline("Local ztreamer reachable", 8,
+                   [(f"min by (region) (traefik_service_server_up{{service=~\".*-local-9067@.*\"}} * on (node) group_left (region) {NODE_REGION})", "{{region}}")],
+                   "Traefik health check of the ztreamer on each region's node. Red: Traefik fails over.", h=8),
+    ])
+    b.row("By service and status")
+    b.line([
+        b.series("Requests by service", 12,
+                 [(svc(f"sum by (service) ({REQS})"), "{{service}}")],
+                 "One series per Traefik service. *-local-9067 and *-any-9067: lightwalletd gRPC (local node, "
+                 "failover). *-pir-*: PIR.", "reqps", stack=True),
+        b.series("Responses by status code", 12,
+                 [(f"sum by (code) ({REQS})", "{{code}}")],
+                 "gRPC calls show 200 here; the gRPC status is in the stream trailer.",
+                 "reqps", stack=True,
+                 overrides=[color("/5../", "red"), color("/4../", "orange")]),
+    ])
+    b.line([
+        b.series("Server errors by region", 8,
+                 [(by_region(f'rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])'), "{{region}}")],
+                 "HTTP 5xx responses per second. (Traefik does not count gRPC stream bytes, so there is no byte panel.)",
+                 "reqps", stack=True),
+        b.series("Mean request time by service", 8,
+                 [(svc(f"sum by (service) (rate(traefik_service_request_duration_seconds_sum{{{WALLET}}}[5m])) "
+                       f"/ sum by (service) (rate(traefik_service_request_duration_seconds_count{{{WALLET}}}[5m]))"),
+                   "{{service}}")],
+                 "Mean time from request to the end of the response.", "s"),
+        b.series("Open connections by node", 8,
+                 [('sum by (node) (traefik_open_connections{entrypoint="websecure"})', "{{node}}")],
+                 "Open HTTPS client connections per node."),
+    ])
+    b.line([b.table("TLS certificates", 24, 7, ["cn"], [
+        ("min by (cn) ((traefik_tls_certs_not_after - time()) / 86400)", "Days left", "d",
+         {"decimals": 0, **pct((None, "red"), (14, "orange"), (25, "green"))}),
+    ], "Certificates that Traefik serves. cert-manager renews 30 days before expiry.", sort="Days left")], h=7)
+    return b
+
+
+def zakura():
+    b = Board("zakura", *BOARDS[2][1:])
+    b.row("Sync")
+    b.line([
+        b.series("Verified height", 8, [('max by (region) (zcash_chain_verified_block_height{job="zakura"})', "{{region}}")],
+                 "Highest verified block per region.", "none"),
+        b.series("Behind the network", 8, [("max by (region) (sync_estimated_distance_to_tip)", "{{region}}")],
+                 "The node's estimate of how many blocks the network is ahead.", "none"),
+        b.series("Blocks verified per hour", 8,
+                 [('sum by (region) (increase(zcash_chain_verified_block_total{job="zakura"}[1h]))', "{{region}}")],
+                 "About 48 per hour at the tip (75 s blocks).", "none"),
+    ])
+    b.line([
+        b.series("Block verify time", 12,
+                 [('sum by (region) (rate(sync_block_verify_duration_seconds_sum{result="success"}[15m])) / '
+                   'sum by (region) (rate(sync_block_verify_duration_seconds_count{result="success"}[15m]))', "{{region}}")],
+                 "Mean time to verify one block.", "s"),
+        b.series("State commit time", 12,
+                 [("sum by (region) (rate(state_contextual_total_duration_seconds_sum[15m])) / "
+                   "sum by (region) (rate(state_contextual_total_duration_seconds_count[15m]))", "{{region}} contextual"),
+                  ("sum by (region) (rate(zakura_state_rocksdb_batch_commit_duration_seconds_sum[15m])) / "
+                   "sum by (region) (rate(zakura_state_rocksdb_batch_commit_duration_seconds_count[15m]))", "{{region}} RocksDB batch")],
+                 "Mean contextual verification and database write time per block.", "s"),
+    ])
+    b.row("Peers")
+    b.line([
+        b.series("Connected peers", 8, [('max by (region) (zcash_net_peers{job="zakura"})', "{{region}}")],
+                 "Connected Zcash peers."),
+        b.series("Handshake failures", 8,
+                 [("sum by (region, reason) (rate(zcash_net_peer_handshake_failures_total[15m]))", "{{region}} {{reason}}")],
+                 "Failed peer handshakes per second, by reason.", "ops"),
+        b.series("Peer network traffic", 8,
+                 [('sum by (region) (rate(zcash_net_in_bytes_total{job="zakura"}[5m]))', "{{region}} received"),
+                  ('-sum by (region) (rate(zcash_net_out_bytes_total{job="zakura"}[5m]))', "{{region}} sent")],
+                 "Zcash peer-to-peer bytes per second. Sent is below zero.", "Bps"),
+    ])
+    b.row("Mempool")
+    b.line([
+        b.series("Mempool transactions", 8, [('max by (region) (zcash_mempool_size_transactions{job="zakura"})', "{{region}}")],
+                 "Transactions in the mempool."),
+        b.series("Mempool size", 8, [('max by (region) (zcash_mempool_size_bytes{job="zakura"})', "{{region}}")],
+                 "Serialized size of the mempool.", "bytes"),
+        b.series("Mempool verified and rejected", 8,
+                 [("sum by (region) (rate(mempool_verified_transactions_total[15m]))", "{{region}} verified"),
+                  ("sum by (region) (rate(mempool_failed_verify_tasks_total[15m]))", "{{region}} failed")],
+                 "Transactions per second.", "ops"),
+    ])
+    b.row("RPC from ztreamer")
+    b.line([
+        b.series("RPC requests by method", 12,
+                 [("sum by (region, method) (rate(rpc_requests_total[5m]))", "{{region}} {{method}}")],
+                 "JSON-RPC calls per second. ztreamer reads blocks and the mempool here.", "reqps", stack=True),
+        b.series("RPC errors by method", 6,
+                 [('sum by (region, method) (rate(rpc_requests_total{status="error"}[5m]))', "{{region}} {{method}}")],
+                 "Failed calls per second. getblock for a height above the tip is normal at the tip.", "reqps"),
+        b.series("RPC p95 time", 6,
+                 [('max by (region, method) (rpc_request_duration_seconds{quantile="0.95"})', "{{region}} {{method}}")],
+                 "95th percentile time per method (node summary).", "s"),
+    ])
+    b.row("State database")
+    b.line([
+        b.series("Database size", 8, [("max by (region) (zakura_state_rocksdb_total_disk_size_bytes)", "{{region}}")],
+                 "RocksDB size on disk.", "bytes"),
+        b.series("Compaction pending", 8, [("max by (region) (zakura_state_rocksdb_compaction_pending_bytes)", "{{region}}")],
+                 "Bytes that RocksDB must compact. A steady rise means the disk cannot keep up.", "bytes"),
+        b.series("Database memory", 8,
+                 [("max by (region) (zakura_state_rocksdb_total_memory_size_bytes)", "{{region}} total"),
+                  ("max by (region) (zakura_state_rocksdb_block_cache_usage_bytes)", "{{region}} block cache")],
+                 "RocksDB memory: memtables, block cache and index.", "bytes"),
+    ])
+    b.row("Container")
+    b.line([
+        b.series("Zakura CPU", 12, [('sum by (region) (rate(container_cpu_usage_seconds_total{container="zakura"}[5m]))', "{{region}}")],
+                 "CPU cores that the zakura container uses.", "short"),
+        b.series("Zakura memory", 12, [('max by (region) (container_memory_working_set_bytes{container="zakura"})', "{{region}}")],
+                 "Working set of the zakura container (the value the kernel uses for the limit).", "bytes"),
+    ])
+    return b
+
+
+def ztreamer():
+    b = Board("ztreamer", *BOARDS[3][1:])
+    b.row("Index")
+    b.line([
+        b.series("Node and index height", 12,
+                 [(HEIGHT, "{{region}} node"), ("max by (region) (ztreamer_index_durable_block_height)", "{{region}} index")],
+                 "Verified node height and durable index height.", "none"),
+        b.series("Index lag", 12, [(INDEX_LAG, "{{region}}")],
+                 "Blocks that the node has and the durable index does not have yet. About 10 by design; "
+                 "wallets see the tip.", "none",
+                 defaults={"thresholds": thresholds((None, "green"), (30, "red")),
+                           "custom": {"thresholdsStyle": {"mode": "line"}}}),
+    ])
+    b.row("Pipeline")
+    b.line([
+        b.series("Index write time by stage", 12,
+                 [("sum by (region, stage) (rate(ztreamer_index_write_seconds_sum[5m])) / sum by (region, stage) (rate(ztreamer_index_write_seconds_count[5m]))", "{{region}} {{stage}}")],
+                 "Mean index write time per stage.", "s"),
+        b.series("Pipeline stage time", 12,
+                 [("sum by (region, stage) (rate(ztreamer_pipeline_stage_seconds_sum[5m])) / sum by (region, stage) (rate(ztreamer_pipeline_stage_seconds_count[5m]))", "{{region}} {{stage}}")],
+                 "Mean time per historical pipeline stage.", "s"),
+    ])
+    b.line([
+        b.series("Commit and encode time", 8,
+                 [("sum by (region) (rate(ztreamer_pipeline_commit_seconds_sum[5m])) / sum by (region) (rate(ztreamer_pipeline_commit_seconds_count[5m]))", "{{region}} commit"),
+                  ("sum by (region) (rate(ztreamer_pipeline_encode_seconds_sum[5m])) / sum by (region) (rate(ztreamer_pipeline_encode_seconds_count[5m]))", "{{region}} encode")],
+                 "Mean batch commit and encode time.", "s"),
+        b.series("Source throughput", 8, [("sum by (region) (rate(ztreamer_pipeline_source_bytes[5m]))", "{{region}}")],
+                 "Bytes per second that ztreamer reads from its block source.", "Bps"),
+        b.series("Seal re-reads", 8, [("sum by (region) (rate(ztreamer_index_write_seal_read_blocks[15m]))", "{{region}}")],
+                 "Mutable blocks per second that index writes read again to seal a range.", "ops"),
+    ])
+    b.row("Container")
+    b.line([
+        b.series("ztreamer CPU", 8, [('sum by (region) (rate(container_cpu_usage_seconds_total{container="ztreamer"}[5m]))', "{{region}}")],
+                 "CPU cores that the ztreamer container uses."),
+        b.series("ztreamer memory", 8, [('max by (region) (container_memory_working_set_bytes{container="ztreamer"})', "{{region}}")],
+                 "Working set of the ztreamer container.", "bytes"),
+        b.series("ztreamer disk I/O", 8,
+                 [('sum by (region) (rate(container_fs_reads_bytes_total{container="ztreamer"}[5m]))', "{{region}} read"),
+                  ('-sum by (region) (rate(container_fs_writes_bytes_total{container="ztreamer"}[5m]))', "{{region}} write")],
+                 "Block device bytes per second. Write is below zero.", "Bps"),
+    ])
+    return b
+
+
+def pir():
+    b = Board("pir", *BOARDS[4][1:])
+    b.row("Readiness")
+    b.line([
+        b.timeline("PIR product readiness", 12, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
+                   "Red: the product refuses wallet requests (503) until its data and authority are fresh.", h=7),
+        b.timeline("Enhance roles", 12, [(pod('pir_ready{job="pir-enhance"}'), "{{pod}}")],
+                   "Split Enhance only. Ingress needs a ready router; the router needs ready workers.", h=7),
+    ], h=7)
+    b.row("Memory")
+    b.line([
+        b.series("PIR memory by process (anonymous)", 12,
+                 [("sum by (role) (pir_cgroup_anon_bytes{job!=\"pir-enhance\"})", "{{role}}"),
+                  (pod('pir_cgroup_anon_bytes{job="pir-enhance"}'), "enhance {{pod}}")],
+                 "Resident anonymous memory. File cache is not included; the kernel can reclaim it.", "bytes", stack=True),
+        b.series("PIR memory against limit", 6,
+                 [("max by (role) (pir_cgroup_memory_bytes / pir_cgroup_memory_limit_bytes)", "{{role}}")],
+                 "Highest container memory use as a share of its limit, including file cache.", "percentunit",
+                 defaults={"max": 1, "min": 0, "thresholds": thresholds((None, "green"), (0.8, "orange"), (0.95, "red")),
+                           "custom": {"thresholdsStyle": {"mode": "line"}}}),
+        b.series("PIR memory-limit kills", 6,
+                 [("sum by (role) (pir_cgroup_oom_kills_total)", "{{role}}")],
+                 "Total kills by the container memory limit since the container started."),
+    ])
+    b.row("Publisher")
+    b.line([
+        b.series("Publisher backfill and chain height", 16,
+                 [("pir_backfill_height", "{{product}} journal"), ("pir_chain_height", "{{product}} node"),
+                  ("pir_publication_height", "{{product}} published")],
+                 "Publisher journal, node and last publication heights per product.", "none"),
+        b.series("Publication lag", 8,
+                 [(PUB_LAG, "{{region}} {{product}}")],
+                 "Blocks between the node and the last publication. Alert above 20.", "none"),
+    ])
+    b.row("Volumes")
+    b.line([
+        b.series("Host available memory", 12, [("min by (role) (pir_host_memory_available_bytes)", "{{role}} node")],
+                 "MemAvailable on the node of each PIR process.", "bytes"),
+        b.series("PIR disk free space", 12, [("min by (role) (pir_disk_free_bytes)", "{{role}} volume")],
+                 "Free bytes on the filesystem of each PIR volume.", "bytes"),
+    ])
+    return b
+
+
+def hosts():
+    b = Board("hosts", *BOARDS[5][1:], node_var=True)
+    n = sel(NODE)
+    b.row("Hosts")
+    b.line([b.table("Hosts", 24, 6, ["node", "region"], [
+        (cpu("node, region", NODE), "CPU", "percentunit",
+         pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
+        (f'max by (node, region) (node_load5{n}) / count by (node, region) (node_cpu_seconds_total{{mode="idle",{NODE}}})',
+         "Load / core", "none", pct((None, "green"), (1, "orange"), (2, "red")) | {"decimals": 2}),
+        (mem("node, region", NODE), "Memory", "percentunit",
+         pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
+        (f'max by (node, region) (node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})', "Root size", "bytes"),
+        (f'max by (node, region) (1 - node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}} / node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})',
+         "Root used", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
+        (raid_missing("node, region", NODE), "RAID", "none",
+         {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
+        (f'max by (node, region) (node_hwmon_temp_celsius{{chip=~".*nvme.*",{NODE}}})', "NVMe max", "celsius",
+         pct((None, "green"), (60, "orange"), (70, "red"))),
+        (f'time() - max by (node, region) (node_boot_time_seconds{n})', "Uptime", "s"),
+    ], "One row per Kubernetes node. Root used includes the k3s volumes (/var/lib/rancher/k3s/storage).")], h=6)
+    b.row("CPU and memory")
+    b.line([
+        b.series("CPU busy", 8, [(cpu("node", NODE), "{{node}}")],
+                 "Share of CPU time not idle.", "percentunit", defaults={"max": 1, "min": 0}),
+        b.series("CPU pressure", 8, [(f"rate(node_pressure_cpu_waiting_seconds_total{n}[5m])", "{{node}}")],
+                 "Share of time that some task waited for a CPU (PSI).", "percentunit"),
+        b.series("Memory used", 8, [(mem("node", NODE), "{{node}}")],
+                 "1 - MemAvailable / MemTotal.", "percentunit", defaults={"max": 1, "min": 0}),
+    ])
+    b.row("Disks")
+    b.line([
+        b.series("Filesystem used", 8,
+                 [(f'max by (node, mountpoint) (1 - node_filesystem_avail_bytes{{{FS},{NODE}}} / node_filesystem_size_bytes{{{FS},{NODE}}})', "{{node}} {{mountpoint}}")],
+                 "Used share per filesystem. Alert above 85 %.", "percentunit", defaults={"max": 1, "min": 0}),
+        b.series("Disk busy", 8,
+                 [(f'rate(node_disk_io_time_seconds_total{{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+|vd[a-z]+|md[0-9]+",{NODE}}}[5m])', "{{node}} {{device}}")],
+                 "Share of time with I/O in flight, per device.", "percentunit"),
+        b.series("I/O pressure", 8, [(f"rate(node_pressure_io_stalled_seconds_total{n}[5m])", "{{node}}")],
+                 "Share of time that all tasks waited for I/O (PSI full).", "percentunit"),
+    ])
+    b.line([
+        b.series("Disk read", 8,
+                 [(f'sum by (node) (rate(node_disk_read_bytes_total{{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+|vd[a-z]+",{NODE}}}[5m]))', "{{node}}")],
+                 "Bytes per second from the physical disks.", "Bps"),
+        b.series("Disk write", 8,
+                 [(f'sum by (node) (rate(node_disk_written_bytes_total{{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+|vd[a-z]+",{NODE}}}[5m]))', "{{node}}")],
+                 "Bytes per second to the physical disks (RAID 1 writes each block to both).", "Bps"),
+        b.series("NVMe temperature", 8,
+                 [(f'max by (node, chip) (node_hwmon_temp_celsius{{chip=~".*nvme.*",{NODE}}})', "{{node}} {{chip}}")],
+                 "Composite temperature of each NVMe drive.", "celsius"),
+    ])
+    b.row("Network")
+    b.line([
+        b.series("Public network", 12,
+                 [(f'sum by (node) (rate(node_network_receive_bytes_total{{device=~"en.*|eth.*|bond.*",{NODE}}}[5m]))', "{{node}} in"),
+                  (f'-sum by (node) (rate(node_network_transmit_bytes_total{{device=~"en.*|eth.*|bond.*",{NODE}}}[5m]))', "{{node}} out")],
+                 "Uplink bytes per second. Out is below zero.", "Bps"),
+        b.series("Tailscale", 12,
+                 [(f'sum by (node) (rate(node_network_receive_bytes_total{{device="tailscale0",{NODE}}}[5m]))', "{{node}} in"),
+                  (f'-sum by (node) (rate(node_network_transmit_bytes_total{{device="tailscale0",{NODE}}}[5m]))', "{{node}} out")],
+                 "Cluster traffic (Flannel, metrics, kubectl) on tailscale0. Out is below zero.", "Bps"),
+    ])
+    b.row("Containers")
+    b.line([
+        b.series("CPU by container", 12,
+                 [(f'sum by (pod, container) (rate(container_cpu_usage_seconds_total{{container!="",{NODE}}}[5m])) > 0.01', "{{pod}} {{container}}")],
+                 "CPU cores per container (above 0.01).", stack=True),
+        b.series("Memory by container", 12,
+                 [(f'sum by (pod, container) (container_memory_working_set_bytes{{container!="",{NODE}}}) > 50e6', "{{pod}} {{container}}")],
+                 "Working set per container (above 50 MB).", "bytes", stack=True),
+    ])
+    b.row("Kubernetes")
+    b.line([
+        b.table("Pods not ready", 12, 7, ["namespace", "pod"], [
+            ('max by (namespace, pod) (kube_pod_status_ready{condition="true"}) == 0 '
+             'and on (namespace, pod) max by (namespace, pod) (kube_pod_status_phase{phase=~"Running|Pending"}) == 1',
+             "Ready", "none", {"mappings": READY, "custom": {"cellOptions": {"type": "color-background"}}}),
+        ], "Running or pending pods that are not ready. Empty: all pods are ready."),
+        b.series("Container restarts", 12,
+                 [("sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[1h])) > 0", "{{namespace}}/{{pod}}")],
+                 "Restarts in the last hour.", "none", bars=True, h=7),
+    ], h=7)
+    b.line([
+        b.table("Last termination reason", 12, 6, ["namespace", "pod", "container", "reason"], [
+            ("max by (namespace, pod, container, reason) (kube_pod_container_status_last_terminated_reason) == 1", "Count", "none"),
+        ], "Why each restarted container stopped last time (for example OOMKilled)."),
+        b.table("Workloads", 12, 6, ["namespace", "kind", "name"], [
+            ('max by (namespace, kind, name) (label_replace(label_replace(kube_statefulset_status_replicas_ready, "kind", "StatefulSet", "", ""), "name", "$1", "statefulset", "(.*)") '
+             'or label_replace(label_replace(kube_daemonset_status_number_ready, "kind", "DaemonSet", "", ""), "name", "$1", "daemonset", "(.*)") '
+             'or label_replace(label_replace(kube_deployment_status_replicas_available, "kind", "Deployment", "", ""), "name", "$1", "deployment", "(.*)"))',
+             "Ready", "none"),
+            ('max by (namespace, kind, name) (label_replace(label_replace(kube_statefulset_replicas, "kind", "StatefulSet", "", ""), "name", "$1", "statefulset", "(.*)") '
+             'or label_replace(label_replace(kube_daemonset_status_desired_number_scheduled, "kind", "DaemonSet", "", ""), "name", "$1", "daemonset", "(.*)") '
+             'or label_replace(label_replace(kube_deployment_spec_replicas, "kind", "Deployment", "", ""), "name", "$1", "deployment", "(.*)"))',
+             "Wanted", "none"),
+        ], "Ready and wanted replicas per workload.", sort="namespace"),
+    ], h=6)
+    return b
+
+
+def main(directory):
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    boards = [overview(), traffic(), zakura(), ztreamer(), pir(), hosts()]
+    assert [b.key for b in boards] == [k for k, *_ in BOARDS]
+    for b in boards:
+        b.write(directory)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

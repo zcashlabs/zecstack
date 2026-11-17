@@ -81,12 +81,74 @@ data:
             labels: {region: {{ $p.region }}}
           {{- end }}
     {{- end }}
+    {{- $cluster := .Values.monitoring.cluster.enabled }}
     {{- if .Values.monitoring.traefik.enabled }}
       - job_name: traefik
+        {{- if $cluster }}
+        # Pod discovery adds the node of each ingress controller pod.
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [{{ .Values.monitoring.traefik.namespace | quote }}]}
+            selectors:
+              - role: pod
+                label: {{ include "zecstack.labelSelector" .Values.monitoring.traefik.selector | quote }}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Running
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            regex: (.+)
+            target_label: __address__
+            replacement: "$1:{{ .Values.monitoring.traefik.port }}"
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+        {{- else }}
         dns_sd_configs:
           - names: ["{{ include "zecstack.name" . }}-traefik-metrics.{{ .Values.monitoring.traefik.namespace }}.svc.cluster.local"]
             type: A
             port: {{ .Values.monitoring.traefik.port }}
+        {{- end }}
+    {{- end }}
+    {{- if $cluster }}
+    {{- /* Node targets: InternalIP, node name and node label zecstack-region. */}}
+    {{- $nodeLabels := list
+          (dict "source_labels" (list "__meta_kubernetes_node_name") "target_label" "node")
+          (dict "source_labels" (list "__meta_kubernetes_node_label_zecstack_region") "target_label" "region") }}
+    {{- if (index .Values.prometheus "prometheus-node-exporter").enabled }}
+      - job_name: node
+        kubernetes_sd_configs: [{role: node}]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_address_InternalIP]
+            target_label: __address__
+            replacement: "$1:{{ (index .Subcharts.prometheus.Subcharts "prometheus-node-exporter").Values.service.port }}"
+          {{- toYaml $nodeLabels | nindent 10 }}
+    {{- end }}
+      # Kubelet cAdvisor: CPU, memory and network of each container and pod.
+      - job_name: kubelet
+        scheme: https
+        metrics_path: /metrics/cadvisor
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          # The kubelet serving certificate names the node, not its IP.
+          insecure_skip_verify: true
+        kubernetes_sd_configs: [{role: node}]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_address_InternalIP]
+            target_label: __address__
+            replacement: "$1:10250"
+          {{- toYaml $nodeLabels | nindent 10 }}
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes|memory_rss|spec_memory_limit_bytes|oom_events_total|network_receive_bytes_total|network_transmit_bytes_total|fs_reads_bytes_total|fs_writes_bytes_total)
+            action: keep
+    {{- if (index .Values.prometheus "kube-state-metrics").enabled }}
+    {{- $ksm := index .Subcharts.prometheus.Subcharts "kube-state-metrics" }}
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["{{ include "kube-state-metrics.fullname" $ksm }}.{{ .Release.Namespace }}.svc:{{ $ksm.Values.service.port }}"]
+    {{- end }}
     {{- end }}
     {{- with $publishers }}
       - job_name: pir-publisher

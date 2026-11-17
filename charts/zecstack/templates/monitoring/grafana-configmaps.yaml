@@ -26,6 +26,8 @@ metadata:
   labels:
     {{- include "zecstack.labels" . | nindent 4 }}
 data:
-  overview.json: |
-    {{- .Files.Get "files/overview.json" | nindent 4 }}
+  {{- range $path, $_ := .Files.Glob "files/dashboards/*.json" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
 {{- end }}
