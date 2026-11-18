@@ -247,8 +247,13 @@ def sel(*matchers):
 
 
 def cpu(by, f=""):
-    # clamp: rate() over a series younger than the window is too low (idle) at first.
-    return f'clamp_min(1 - avg by ({by}) (rate(node_cpu_seconds_total{sel('mode="idle"', f)}[5m])), 0)'
+    # Busy share of all CPU time, not 1 - idle per core: rate() of the CPU
+    # counters can run a few percent fast on a host (scrape timing), which made
+    # idle exceed the core count and an idle host read 0 %. A ratio cancels it.
+    # It is also right for a series younger than the window.
+    busy = f"sum by ({by}) (rate(node_cpu_seconds_total{sel('mode!=\"idle\"', f)}[5m]))"
+    total = f"sum by ({by}) (rate(node_cpu_seconds_total{sel(f)}[5m]))"
+    return f"{busy} / {total}"
 
 
 def mem(by, f=""):
