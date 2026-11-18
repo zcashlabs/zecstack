@@ -227,6 +227,9 @@
             "size": {
               "type": "string",
               "minLength": 1
+            },
+            "existingClaim": {
+              "type": "string"
             }
           }
         },
@@ -850,9 +853,30 @@
                 }
               }
             }
-          },
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
           "mode": {
             "const": "remote"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "zakura": {
+            "properties": {
+              "storage": {
+                "properties": {
+                  "existingClaim": {
+                    "maxLength": 0
+                  }
+                }
+              }
+            }
           }
         }
       }

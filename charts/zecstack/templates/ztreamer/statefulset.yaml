@@ -20,6 +20,9 @@ spec:
         checksum/snapshot-script: {{ .Files.Get "files/restore_snapshot.py" | sha256sum }}
         {{- end }}
         checksum/config: {{ include (print $.Template.BasePath "/ztreamer/configmap.yaml") . | sha256sum }}
+        {{- if eq .Values.mode "direct" }}
+        {{- include "zecstack.publisherAnnotations" . | nindent 8 }}
+        {{- end }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -38,7 +41,11 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- if and .Values.snapshot.enabled (eq .Values.mode "direct") }}
+      {{- if .Values.zakura.storage.existingClaim }}
+      {{- include "zecstack.snapshotInit" (dict "ctx" . "cache" "/data/state" "volume" "zakura-data") | nindent 6 }}
+      {{- else }}
       {{- include "zecstack.snapshotInit" (dict "ctx" . "cache" "/data/zakura") | nindent 6 }}
+      {{- end }}
       {{- end }}
       containers:
         - name: ztreamer
@@ -106,9 +113,20 @@ spec:
             - name: config
               mountPath: /etc/zecstack
               readOnly: true
+            {{- if .Values.zakura.storage.existingClaim }}
+            - name: zakura-data
+              mountPath: /var/lib/zakura
+            {{- end }}
+            {{- if .Values.walletPir.publisher.enabled }}
+            - name: rpc-cookie
+              mountPath: /run/zakura-rpc
+            {{- end }}
             {{- end }}
             - name: tmp
               mountPath: /tmp
+        {{- if eq .Values.mode "direct" }}
+        {{- include "zecstack.publisherContainers" . | nindent 8 }}
+        {{- end }}
       volumes:
         {{- if and .Values.snapshot.enabled (eq .Values.mode "direct") }}
         - name: snapshot-script
@@ -119,6 +137,12 @@ spec:
         - name: config
           configMap:
             name: {{ include "zecstack.name" . }}
+        {{- with .Values.zakura.storage.existingClaim }}
+        - name: zakura-data
+          persistentVolumeClaim:
+            claimName: {{ . | quote }}
+        {{- end }}
+        {{- include "zecstack.publisherVolumes" . | nindent 8 }}
         {{- end }}
         - name: tmp
           emptyDir: {}

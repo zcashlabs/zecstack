@@ -27,7 +27,7 @@ initContainers:
       limits:
         memory: 1Gi
     volumeMounts:
-      - name: data
+      - name: {{ .volume | default "data" }}
         mountPath: /data
       - name: snapshot-script
         mountPath: /restore

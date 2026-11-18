@@ -15,6 +15,14 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
 app.kubernetes.io/name: zakura
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+{{/* The pod of the Zakura node and the PIR publisher. */}}
+{{- define "zecstack.publisherSelector" -}}
+{{- if eq .Values.mode "direct" -}}
+{{ include "zecstack.selector" . }}
+{{- else -}}
+{{ include "zecstack.zakuraSelector" . }}
+{{- end -}}
+{{- end -}}
 {{- define "zecstack.rpcPort" -}}
 {{- if eq .Values.network "Testnet" -}}18232{{- else -}}8232{{- end -}}
 {{- end -}}

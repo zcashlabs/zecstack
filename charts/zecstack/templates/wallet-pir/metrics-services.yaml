@@ -12,8 +12,12 @@ spec:
   type: ClusterIP
   publishNotReadyAddresses: true
   selector:
-    app.kubernetes.io/name: {{ if eq $role "publisher" }}zakura{{ else }}pir-query{{ end }}
+    {{- if eq $role "publisher" }}
+    {{- include "zecstack.publisherSelector" $ | nindent 4 }}
+    {{- else }}
+    app.kubernetes.io/name: pir-query
     app.kubernetes.io/instance: {{ $.Release.Name }}
+    {{- end }}
   ports:
     - name: metrics
       port: {{ if eq $role "publisher" }}9190{{ else }}9191{{ end }}

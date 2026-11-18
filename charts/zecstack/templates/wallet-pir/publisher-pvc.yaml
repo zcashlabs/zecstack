@@ -1,7 +1,4 @@
 {{- if .Values.walletPir.publisher.enabled }}
-{{- if ne .Values.mode "remote" }}
-{{- fail "walletPir.publisher requires mode=remote" }}
-{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

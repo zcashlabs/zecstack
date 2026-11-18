@@ -81,7 +81,9 @@ placement:
   affinity: {}
   tolerations: []
 
-# Used only in remote mode. This image must contain /usr/local/bin/zakurad.
+# The separate Zakura node of remote mode. This image must contain /usr/local/bin/zakurad.
+# In direct mode, ztreamer embeds Zakura: only storage.existingClaim applies, and
+# `resources` and `placement` (above) cover the node and the PIR publisher too.
 zakura:
   image:
     ref: ""
@@ -89,11 +91,16 @@ zakura:
   storage:
     className: local-path
     size: 1Ti
+    # Direct mode only. An existing PVC to mount at /var/lib/zakura for the state
+    # (state/) and the node identity (identity/), for example the Zakura volume
+    # of an earlier remote-mode release. The ztreamer pod runs as UID 65532:
+    # that user must own the files. Empty: the state is in the ztreamer volume.
+    existingClaim: ""
   resources:
     requests:
       cpu: "4"
       memory: 8Gi
-  # Zakura pod placement. The PIR publisher runs in this pod.
+  # Zakura pod placement (remote mode). The PIR publisher runs in this pod.
   placement:
     nodeSelector: {}
     affinity: {}
@@ -159,7 +166,9 @@ monitoring:
     deployment: zecstack
 
 # Product settings use the pinned upstream JSON schema. See examples/wallet-pir.yaml.
-# The publisher shares Zakura's pod and authenticated loopback RPC. Query serving
+# The publisher shares the pod of the Zakura node and its authenticated loopback
+# RPC: the Zakura pod in remote mode, the ztreamer pod in direct mode. It runs as
+# the user of that pod (UID 10001 remote, 65532 direct). Query serving
 # runs independently and can use either your publisher or an upstream HTTPS origin.
 walletPir:
   # Applies to the data filesystem; local-path PVC sizes are not hard quotas.
