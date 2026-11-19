@@ -78,6 +78,15 @@
       "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
       "maxLength": 63
     },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+        "longitude": {"type": "number", "minimum": -180, "maximum": 180}
+      },
+      "dependencies": {"latitude": ["longitude"], "longitude": ["latitude"]}
+    },
     "network": {
       "enum": [
         "Mainnet",
@@ -393,6 +402,15 @@
                   "direct",
                   "remote"
                 ]
+              },
+              "location": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+                  "longitude": {"type": "number", "minimum": -180, "maximum": 180}
+                },
+                "required": ["latitude", "longitude"]
               },
               "pir": {
                 "type": "object",

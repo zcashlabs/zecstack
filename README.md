@@ -90,6 +90,8 @@ A release with only monitoring scrapes all region releases. Set `monitoring.scra
 
 Each metric has the label `region`. The optional label `area` groups regions, for example by continent. Set `region` and `area` for each item of `monitoring.regions`, and label each node with `zecstack-region` and `zecstack-area`. The dashboards have the variables Area and Region, and an Areas table.
 
+The overview dashboard has a map with one marker per region: green when ztreamer is ready, orange when an alert for the region fires, red when ztreamer is not ready. To put a region on the map, set `location` (`latitude`, `longitude`) in the release with monitoring, or in each item of `monitoring.regions`. The browser loads the map tiles from the internet.
+
 ```mermaid
 flowchart LR
   subgraph mon["Monitoring release"]

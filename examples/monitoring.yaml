@@ -12,11 +12,14 @@ monitoring:
   regions:
     # The region with PIR. enhanceWorkers: its walletPir.enhanceSplit.workers.
     # region: the metrics label (default: release). area: a group of regions (optional).
+    # location: the place of the region on the overview map (optional).
     - release: eu
       area: eu
+      location: {latitude: 50.11, longitude: 8.68}
       pir: {query: true, publisher: true, enhanceWorkers: 2}
     - release: ap
       area: ap
+      location: {latitude: 1.35, longitude: 103.82}
   # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
   alerts:
     enabled: true

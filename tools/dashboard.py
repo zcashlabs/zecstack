@@ -3,11 +3,12 @@
 Edit this file, not the JSON. `make dashboard` writes the JSON; a test checks that it matches.
 
 Dashboards (folder "Zecstack", linked to each other):
-  overview   Start here: one row per area and per region, alerts, trends.
-  traffic    Wallet requests through Traefik, by area, region, service and status; failover.
+  overview   Start here: one row per area and per region, alerts, map, readiness, trends.
+  traffic    Wallet requests through Traefik, by area, region, service and status; failover;
+             load balancer health checks.
   zakura     Zakura nodes: sync, peers, mempool, RPC from ztreamer, state database.
-  ztreamer   ztreamer index: heights, pipeline and write times, containers.
-  pir        Wallet PIR: readiness, memory, publisher heights.
+  ztreamer   ztreamer: readiness, images, index heights, pipeline and write times, containers.
+  pir        Wallet PIR: readiness, wallet requests, memory, publisher heights.
   hosts      Hosts and pods: CPU, memory, disks, RAID, network, containers, Kubernetes.
 
 Hosts, containers, Kubernetes and per-region traffic need monitoring.cluster.
@@ -21,8 +22,17 @@ DS = {"type": "prometheus", "uid": "zecstack-prometheus"}
 
 # Traefik service label: "<namespace>-<service>-<port>@kubernetes". Drop the provider suffix.
 WALLET = 'service!~".*acme-http-solver.*"'
-GRPC = 'service=~".*-(local|any)-9067@.*"'
+# The lightwalletd services get wallet gRPC and the load balancer health checks (GET /health).
+# The Traefik label protocol="grpc" selects the wallet calls.
+GRPC_SVC = 'service=~".*-(local|any)-9067@.*"'
+GRPC = GRPC_SVC + ',protocol="grpc"'
 FAILOVER = 'service=~".*-any-9067@.*"'
+# PIR and all other HTTP services.
+HTTP = 'service!~".*acme-http-solver.*|.*-(local|any)-9067@.*"'
+PIR_SVC = 'service=~".*-pir-.*"'
+# Health checks, as the load balancer sees them: all HTTPS GET requests that have a route.
+# Service metrics do not count the 503 that Traefik gives when the local ztreamer is not ready.
+PROBE = 'entrypoint="websecure",protocol="http",method="GET",code!="404"'
 
 # Metrics with a "region" label: zecstack jobs (one release per region) and the
 # node/kubelet jobs (node label zecstack-region). The $region variable filters them.
@@ -31,7 +41,9 @@ FAILOVER = 'service=~".*-any-9067@.*"'
 ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir|rpc|state|mempool|node|container)_[a-zA-Z0-9_]+)(\{[^}]*\})?')
 
 # Node -> region map from node-exporter targets. Traefik pods carry only "node".
-NODE_REGION = 'group by (node, region, area) (node_uname_info{region!=""})'
+# topk: one row per node also while a label change gives the node two series (a range
+# query that includes that time fails without it).
+NODE_REGION = 'topk by (node) (1, group by (node, region, area) (node_uname_info{region!=""}))'
 FILTER = 'region=~"$region",area=~"$area"'
 
 
@@ -72,6 +84,9 @@ def color(name, fixed):
             "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": fixed}}]}
 
 
+HEALTH = [{"type": "value", "options": {"0": {"text": "Not ready", "color": "red", "index": 0},
+                                         "1": {"text": "Ready, alert fires", "color": "orange", "index": 1},
+                                         "2": {"text": "Ready", "color": "green", "index": 2}}}]
 READY = [{"type": "value", "options": {"0": {"text": "Not ready", "color": "red", "index": 0},
                                         "1": {"text": "Ready", "color": "green", "index": 1}}}]
 UP = [{"type": "value", "options": {"0": {"text": "Down", "color": "red", "index": 0},
@@ -165,8 +180,10 @@ class Board:
                         options={"showValue": "never", "mergeValues": True, "rowHeight": 0.85,
                                  "alignValue": "center", "legend": {"showLegend": False}})
 
-    def table(self, title, w, h, key, columns, description="", sort=None, links=None, width=None):
-        """Instant queries joined on `key`. columns: (expr, header, unit, extra field config)."""
+    @staticmethod
+    def joined(key, columns, width=None):
+        """Instant queries joined on `key`. columns: (expr, header, unit, extra field config).
+        Gives targets, field overrides and transformations."""
         targets = [(e, "", {"instant": True, "range": False, "format": "table"}) for e, *_ in columns]
         overrides, rename, order = [], {}, {k: i for i, k in enumerate(key)}
         fields = [f"Value #{chr(65 + i)}" if len(columns) > 1 else "Value" for i in range(len(columns))]
@@ -178,22 +195,52 @@ class Board:
             for k, v in (rest[0] if rest else {}).items():
                 props.append({"id": k, "value": v})
             overrides.append({"matcher": {"id": "byName", "options": field}, "properties": props})
+        keep = key + fields
+        return targets, overrides, [
+            {"id": "merge", "options": {}},
+            {"id": "organize", "options": {
+                "excludeByName": {"Time": True},
+                "includeByName": {k: True for k in keep},
+                "indexByName": order, "renameByName": rename}}]
+
+    def table(self, title, w, h, key, columns, description="", sort=None, links=None, width=None):
+        """A table of instant queries joined on `key`. See joined()."""
+        targets, overrides, transformations = self.joined(key, columns, width)
         if links:
             for name, url in links.items():
                 overrides.append({"matcher": {"id": "byName", "options": name},
                                   "properties": [{"id": "links", "value": [{"title": url[0], "url": url[1]}]}]})
-        keep = key + fields
         return self.add("table", title, w, h, targets, description,
                         defaults={"custom": {"align": "auto", "cellOptions": {"type": "auto"}}},
                         overrides=overrides,
                         options={"showHeader": True, "cellHeight": "sm",
                                  "sortBy": [{"displayName": sort or key[0], "desc": False}]},
-                        transformations=[
-                            {"id": "merge", "options": {}},
-                            {"id": "organize", "options": {
-                                "excludeByName": {"Time": True},
-                                "includeByName": {k: True for k in keep},
-                                "indexByName": order, "renameByName": rename}}])
+                        transformations=transformations)
+
+    def geomap(self, title, w, h, columns, description="", color="Health", size=None):
+        """One marker per region. columns: as table(), joined on region; they must give the
+        fields Latitude and Longitude. The other fields show in the tooltip."""
+        targets, overrides, transformations = self.joined(["region"], columns)
+        style = {"color": {"field": color, "fixed": "dark-green"}, "opacity": 0.7,
+                 "size": {"field": size, "fixed": 8, "min": 8, "max": 24} if size else {"fixed": 8, "min": 2, "max": 15},
+                 "symbol": {"mode": "fixed", "fixed": "img/icons/marker/circle.svg"},
+                 "symbolAlign": {"horizontal": "center", "vertical": "center"}, "rotation": {"fixed": 0, "min": -360, "max": 360, "mode": "mod"},
+                 "text": {"mode": "field", "field": "region", "fixed": ""},
+                 "textConfig": {"fontSize": 13, "offsetX": 0, "offsetY": -20, "textAlign": "center", "textBaseline": "middle"}}
+        return self.add("geomap", title, w, h, targets, description,
+                        defaults={"color": {"mode": "thresholds"}, "thresholds": thresholds((None, "blue")),
+                                  "custom": {"hideFrom": {"legend": False, "tooltip": False, "viz": False}}},
+                        overrides=overrides, transformations=transformations,
+                        options={"view": {"id": "fit", "allLayers": True, "lat": 20, "lon": 10, "zoom": 2,
+                                          "padding": 25, "maxZoom": 5},
+                                 "controls": {"showZoom": True, "mouseWheelZoom": False, "showAttribution": True,
+                                              "showScale": False, "showMeasure": False, "showDebug": False},
+                                 "basemap": {"type": "default", "name": "Basemap", "config": {}},
+                                 "layers": [{"type": "markers", "name": "Regions", "tooltip": True,
+                                             "config": {"showLegend": False, "style": style},
+                                             "location": {"mode": "coords", "latitude": "Latitude",
+                                                          "longitude": "Longitude"}}],
+                                 "tooltip": {"mode": "details"}})
 
     # ------------------------------------------------------------ output
     def json(self):
@@ -230,7 +277,18 @@ HEIGHT = "max by (region) (zcash_chain_verified_block_height)"
 INDEX_LAG = f"{HEIGHT} - max by (region) (ztreamer_index_durable_block_height)"
 BEHIND_BEST = f"scalar(max(zcash_chain_verified_block_height)) - {HEIGHT}"
 FS = 'fstype=~"ext4|xfs|btrfs|zfs"'
-REQS = f"rate(traefik_service_requests_total{{{WALLET}}}[5m])"
+# Wallet requests: gRPC calls and PIR (HTTP). Not the health checks.
+REQS = (f"(rate(traefik_service_requests_total{{{GRPC}}}[5m]) "
+        f"or rate(traefik_service_requests_total{{{HTTP}}}[5m]))")
+ERRORS = f'rate(traefik_service_requests_total{{{HTTP},code=~"5.."}}[5m])'
+PROBES = f"rate(traefik_entrypoint_requests_total{{{PROBE}}}[5m])"
+PROBES_FAILED = f'rate(traefik_entrypoint_requests_total{{{PROBE},code!~"2.."}}[5m])'
+# Seconds since the node verified a block. The subquery has 1 minute steps: the value can be
+# 2 minutes too low.
+BLOCK_AGE = ('time() - max by (region) (max_over_time((timestamp(zcash_chain_verified_block_height{job=~"zakura|ztreamer"}) '
+             'and changes(zcash_chain_verified_block_height{job=~"zakura|ztreamer"}[2m]) > 0)[3h:1m]))')
+# "up" and "scrape_duration_seconds" have the target labels; regional() does not know them.
+SCRAPE_TIME = f'max by (region) (scrape_duration_seconds{{region!="",{FILTER}}})'
 NODE = 'node=~"$node"'
 HAS_REGION = 'region!=""'
 
@@ -269,6 +327,11 @@ def raid_missing(by, f=""):
     return f'max by ({by}) (node_md_disks_required{sel(f)} - ignoring (state) node_md_disks{sel('state="active"', f)})'
 
 
+def retransmits(by, f=""):
+    return (f"sum by ({by}) (rate(node_netstat_Tcp_RetransSegs{sel(f)}[5m])) "
+            f"/ sum by ({by}) (rate(node_netstat_Tcp_OutSegs{sel(f)}[5m]))")
+
+
 def pct(*steps):
     return {"thresholds": thresholds(*steps), "custom": {"cellOptions": {"type": "color-text"}}}
 
@@ -278,20 +341,28 @@ GRPC_BY_AREA = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])", 
 READY_POD = 'kube_pod_status_ready{condition="true",pod=~".+-zecstack-0"}'
 RESTARTS = 'increase(kube_pod_container_status_restarts_total{pod=~".+-zecstack.*"}[24h])'
 HAS_AREA = 'area!=""'
+READY_REGION = pod_region("max", READY_POD)
+POD_AGE = "time() - " + pod_region("max", 'kube_pod_start_time{pod=~".+-zecstack-0"}')
+# Map: readiness from kube-state-metrics; without it, from the ztreamer scrape.
+MAP_READY = f'({READY_REGION} or max by (region) (up{{job="ztreamer",{FILTER}}}))'
+ALERTING = f'count by (region) (ALERTS{{alertstate="firing",region!="",{FILTER}}})'
+# 0: not ready. 1: ready and an alert with this region fires. 2: ready.
+HEALTH_SCORE = f"2 * {MAP_READY} - (({MAP_READY} and on (region) {ALERTING}) or 0 * {MAP_READY})"
 
 
 def p95(by):
-    return f"histogram_quantile(0.95, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', by + ', le')})"
+    # ">= 0" removes NaN (no requests).
+    return f"histogram_quantile(0.95, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', by + ', le')}) >= 0"
 
 
 def overview():
     b = Board("overview", *BOARDS[0][1:])
     b.row("Areas")
-    b.line([b.table("Areas", 24, 5, ["area"], [
+    b.line([b.table("Areas", 24, 6, ["area"], [
         (f"count by (area) (group by (area, region) (node_uname_info{{{HAS_AREA},{HAS_REGION}}}))", "Regions", "none"),
         (pod_region("sum", READY_POD, "area"), "gRPC ready", "none"),
         (GRPC_BY_AREA, "gRPC req/s", "reqps"),
-        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])', 'area')} or 0 * {GRPC_BY_AREA}) / {GRPC_BY_AREA}",
+        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])', 'area')} or 0 * {GRPC_BY_AREA}) / ({GRPC_BY_AREA} > 0)",
          "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
         (p95("area"), "gRPC p95", "s"),
         ("max by (area) (scalar(max(zcash_chain_verified_block_height)) - max by (area, region) (zcash_chain_verified_block_height))",
@@ -301,17 +372,19 @@ def overview():
     ], "One row per area (a group of regions, node label zecstack-area; for example one Cloudflare continent "
        "load balancer). gRPC ready: number of regions in the area with a ready ztreamer. Max CPU and memory: "
        "the busiest region of the area. Click an area to filter all dashboards by it.",
-        width=112, links={"area": ("Area", "/d/zecstack-overview?${__url_time_range}&var-area=${__value.raw}")})], h=5)
+        width=112, links={"area": ("Area", "/d/zecstack-overview?${__url_time_range}&var-area=${__value.raw}")})], h=6)
     b.row("Regions")
-    b.line([b.table("Regions", 24, 7, ["region"], [
+    b.line([b.table("Regions", 24, 9, ["region"], [
         (pod_region("max", READY_POD), "gRPC ready", "none",
          {"mappings": READY, "custom": {"cellOptions": {"type": "color-background"}}}),
         (HEIGHT, "Node height", "none"),
         (BEHIND_BEST, "Behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
+        (f"({BLOCK_AGE}) and on (region) {HEIGHT}", "Block age", "s",
+         pct((None, "green"), (300, "orange"), (900, "red")) | {"decimals": 0}),
         (INDEX_LAG, "Index lag", "none", pct((None, "green"), (15, "orange"), (30, "red"))),
         ('max by (region) (zcash_net_peers{job=~"zakura|ztreamer"})', "Peers", "none", pct((None, "red"), (3, "orange"), (8, "green"))),
         (by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])"), "gRPC req/s", "reqps"),
-        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])')} or 0 * {GRPC_BY_REGION}) / {GRPC_BY_REGION}",
+        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])')} or 0 * {GRPC_BY_REGION}) / ({GRPC_BY_REGION} > 0)",
          "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
         (cpu("region", HAS_REGION), "CPU", "percentunit", pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
         (mem("region", HAS_REGION), "Memory", "percentunit", pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
@@ -319,10 +392,13 @@ def overview():
         (raid_missing("region", HAS_REGION), "RAID", "none", {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
         (pod_region("sum", RESTARTS),
          "Restarts 24h", "none", pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 0}),
+        (POD_AGE, "Pod age", "s", {"decimals": 0}),
     ], "One row per region. gRPC ready is ztreamer readiness (freshness): when it is not ready, Traefik sends wallets "
-       "to another region. Served by other region: share of gRPC requests on this region's node that went to another "
-       "region's ztreamer. Click a region to open its node dashboard.",
-        width=112, links={"region": ("Zakura node", "/d/zecstack-zakura?${__url_time_range}&var-region=${__value.raw}")})], h=7)
+       "to another region. Block age: time since the node verified a block (about 75 s between blocks). "
+       "Failover share: share of gRPC requests on this region's node that went to another "
+       "region's ztreamer. Pod age: time since the ztreamer pod started; the same low value in all regions "
+       "shows a rollout. Click a region to open its node dashboard.",
+        width=100, links={"region": ("Zakura node", "/d/zecstack-zakura?${__url_time_range}&var-region=${__value.raw}")})], h=9)
 
     b.row("At a glance")
     b.line([
@@ -332,10 +408,11 @@ def overview():
                "Alerts that Alertmanager sends to Slack now. The list is below.",
                unit="none", steps=((None, "green"), (1, "red")), graph="none"),
         b.stat("Wallet requests", 4, [(f"sum({REQS})", "")],
-               "Requests per second through Traefik, all nodes.", unit="reqps", decimals=2),
-        b.stat("Server errors", 4, [(f'100 * sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
-                                     f"/ clamp_min(sum({REQS}), 1e-9)", "")],
-               "Share of HTTP 5xx responses. A PIR product that is not ready answers 503.",
+               "Wallet gRPC and PIR requests per second through Traefik, all nodes. "
+               "Health checks are not included.", unit="reqps", decimals=2),
+        b.stat("Server errors", 4, [(f"100 * (sum({ERRORS}) or vector(0)) / clamp_min(sum({REQS}), 1e-9)", "")],
+               "Share of HTTP 5xx responses. A PIR product that is not ready answers 503. "
+               "Traefik does not show the status of gRPC calls.",
                unit="percent", decimals=1, steps=((None, "green"), (1, "orange"), (5, "red"))),
         b.stat("Certificate expiry", 4, [("min((traefik_tls_certs_not_after - time()) / 86400)", "")],
                "Days until the first public TLS certificate expires. cert-manager renews 30 days before.",
@@ -349,14 +426,32 @@ def overview():
         b.stat("PIR products", 12, [(f"max by (product) ({PIR_PRODUCTS})", "{{product}}")],
                "Wallet-facing readiness of each PIR product. With a split Enhance, the Enhance value is its ingress.",
                mappings=READY, steps=((None, "red"), (1, "green")), text="value_and_name", graph="none"),
-        b.stat("Scrape targets down", 12, [('count by (job) (up == 0)', "{{job}}")],
-               "Metrics endpoints that Prometheus cannot read, by job.",
+        b.stat("Scrape targets down", 12,
+               [('count by (job) (up == 0)', "{{job}}", {"instant": True, "range": False})],
+               "Metrics endpoints that Prometheus cannot read now, by job.",
                steps=((None, "green"), (1, "red")), text="value_and_name", graph="none", no_value="None"),
     ], h=4)
     b.line([b.table("Firing alerts", 24, 5, ["alertname", "severity", "region", "node", "pod"], [
         ('max by (alertname, severity, region, node, pod) (ALERTS{alertstate="firing"})', "Firing", "none"),
     ], "Alerts that fire now. Alertmanager also sends them to Slack.", sort="severity")], h=5)
 
+    b.row("Map and readiness")
+    b.line([
+        b.geomap("Regions", 12, 9, [
+            (HEALTH_SCORE, "Health", "none",
+             {"mappings": HEALTH, "thresholds": thresholds((None, "red"), (1, "orange"), (2, "green"))}),
+            (f"({GRPC_BY_REGION} or 0 * {MAP_READY})", "gRPC req/s", "reqps"),
+            (BEHIND_BEST, "Behind best", "none"),
+            (f"max by (region) (zecstack_region_latitude{{{FILTER}}})", "Latitude", "none"),
+            (f"max by (region) (zecstack_region_longitude{{{FILTER}}})", "Longitude", "none"),
+        ], "One marker per region that has a location (value location, or monitoring.regions[].location). "
+           "Green: ztreamer is ready. Orange: ready, and an alert with this region fires. Red: not ready. "
+           "Size: wallet gRPC requests per second. The browser loads the map tiles from the internet.",
+            size="gRPC req/s"),
+        b.timeline("ztreamer ready", 12, [(READY_REGION, "{{region}}")],
+                   "Readiness of the ztreamer pod in each region. Red: the region does not serve wallets; "
+                   "Traefik fails over and the health check gives 503. A gap: no data from the cluster.", h=9),
+    ], h=9)
     b.row("Trends")
     b.line([
         b.series("gRPC requests by area", 8, [(GRPC_BY_AREA, "{{area}}")],
@@ -368,6 +463,19 @@ def overview():
         b.series("Blocks behind the best region", 8, [(BEHIND_BEST, "{{region}}")],
                  "Highest verified height of all regions minus the height of each region. 0: in step.", "none"),
     ])
+    b.line([
+        b.series("Health checks failed", 8,
+                 [(f"({by_region(PROBES_FAILED)} or 0 * {by_region(PROBES)}) / {by_region(PROBES)}", "{{region}}")],
+                 "Share of load balancer health checks (GET on HTTPS) that did not get 200, by region. "
+                 "Above 0: the load balancer can remove the region.", "percentunit",
+                 defaults={"min": 0, "max": 1}),
+        b.series("Scrape time by region", 8, [(SCRAPE_TIME, "{{region}}")],
+                 "Longest time that Prometheus needs to read a target in the region. A rise shows a slow "
+                 "or lossy network path to the region. At 10 s the scrape fails.", "s"),
+        b.series("TCP retransmits by region", 8, [(retransmits("region", HAS_REGION), "{{region}}")],
+                 "Share of TCP segments that the host sent again. A rise above the usual value of the "
+                 "host shows packet loss.", "percentunit"),
+    ])
     return b
 
 
@@ -375,15 +483,17 @@ def traffic():
     b = Board("traffic", *BOARDS[1][1:])
     b.row("Summary")
     b.line([
-        b.stat("Wallet requests", 6, [(f"sum({REQS})", "")], "Requests per second, all nodes.", unit="reqps", decimals=2),
+        b.stat("Wallet requests", 6, [(f"sum({REQS})", "")],
+               "Wallet gRPC and PIR requests per second, all nodes. Health checks are not included.",
+               unit="reqps", decimals=2),
         b.stat("Served by other region", 6,
                [(f"sum(rate(traefik_service_requests_total{{{FAILOVER}}}[5m])) / clamp_min(sum(rate(traefik_service_requests_total{{{GRPC}}}[5m])), 1e-9)", "")],
                "Share of gRPC requests that Traefik sent to another region's ztreamer, because the local one "
                "was not ready.", unit="percentunit", decimals=1,
                steps=((None, "green"), (0.01, "orange"), (0.5, "red"))),
-        b.stat("Server errors", 6, [(f'sum(rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])) '
-                                     f"/ clamp_min(sum({REQS}), 1e-9)", "")],
-               "Share of HTTP 5xx responses.", unit="percentunit", decimals=2,
+        b.stat("Server errors", 6, [(f"(sum({ERRORS}) or vector(0)) / clamp_min(sum({REQS}), 1e-9)", "")],
+               "Share of HTTP 5xx responses (PIR). Traefik does not show the status of gRPC calls.",
+               unit="percentunit", decimals=2,
                steps=((None, "green"), (0.01, "orange"), (0.05, "red"))),
         b.stat("Open connections", 6, [('sum(traefik_open_connections{entrypoint="websecure"})', "")],
                "Open HTTPS client connections, all nodes.", graph="area"),
@@ -419,6 +529,24 @@ def traffic():
                    [(f"min by (region) (traefik_service_server_up{{service=~\".*-local-9067@.*\"}} * on (node) group_left (region) {NODE_REGION})", "{{region}}")],
                    "Traefik health check of the ztreamer on each region's node. Red: Traefik fails over.", h=8),
     ])
+    b.row("Health checks (GET /health from the load balancer)")
+    health = GRPC_SVC + ',protocol="http"'
+    b.line([
+        b.series("Health checks received", 8, [(by_region(PROBES), "{{region}}")],
+                 "HTTPS GET requests per second on each region's node (not 404). With no other GET traffic, "
+                 "these are the load balancer health checks. A drop: the checks do not reach the region.",
+                 "reqps"),
+        b.series("Health checks failed", 8, [(by_region(PROBES_FAILED, "region, code"), "{{region}} {{code}}")],
+                 "Health checks that did not get 200, per second. 503: the ztreamer on the node is not ready. "
+                 "502 and 504: ztreamer did not answer. 499: the client closed the connection.",
+                 "reqps", stack=True),
+        b.series("Health check time", 8,
+                 [(by_region(f"rate(traefik_service_request_duration_seconds_sum{{{health}}}[5m])") + " / "
+                   + by_region(f"rate(traefik_service_request_duration_seconds_count{{{health}}}[5m])"),
+                   "{{region}}")],
+                 "Mean time of ztreamer to answer a health check through Traefik. It shows a slow ztreamer "
+                 "also when no wallet sends requests.", "s"),
+    ])
     b.row("By service and status")
     b.line([
         b.series("Requests by service", 12,
@@ -427,20 +555,22 @@ def traffic():
                  "failover). *-pir-*: PIR.", "reqps", stack=True),
         b.series("Responses by status code", 12,
                  [(f"sum by (code) ({REQS})", "{{code}}")],
-                 "gRPC calls show 200 here; the gRPC status is in the stream trailer.",
+                 "HTTP status of PIR requests. gRPC calls show the code 2 for each status: Traefik does "
+                 "not read the gRPC status from the stream trailer.",
                  "reqps", stack=True,
                  overrides=[color("/5../", "red"), color("/4../", "orange")]),
     ])
     b.line([
         b.series("Server errors by region", 8,
-                 [(by_region(f'rate(traefik_service_requests_total{{{WALLET},code=~"5.."}}[5m])'), "{{region}}")],
-                 "HTTP 5xx responses per second. (Traefik does not count gRPC stream bytes, so there is no byte panel.)",
+                 [(by_region(ERRORS), "{{region}}")],
+                 "HTTP 5xx responses per second (PIR). (Traefik does not count gRPC stream bytes, so there is no byte panel.)",
                  "reqps", stack=True),
         b.series("Mean request time by service", 8,
-                 [(svc(f"sum by (service) (rate(traefik_service_request_duration_seconds_sum{{{WALLET}}}[5m])) "
-                       f"/ sum by (service) (rate(traefik_service_request_duration_seconds_count{{{WALLET}}}[5m]))"),
-                   "{{service}}")],
-                 "Mean time from request to the end of the response.", "s"),
+                 [(svc(f"sum by (service, protocol) (rate(traefik_service_request_duration_seconds_sum{{{WALLET}}}[5m])) "
+                       f"/ sum by (service, protocol) (rate(traefik_service_request_duration_seconds_count{{{WALLET}}}[5m]))"),
+                   "{{service}} {{protocol}}")],
+                 "Mean time from request to the end of the response. On the lightwalletd services, "
+                 "http is the health checks and grpc is the wallets.", "s"),
         b.series("Open connections by node", 8,
                  [('sum by (node) (traefik_open_connections{entrypoint="websecure"})', "{{node}}")],
                  "Open HTTPS client connections per node."),
@@ -463,6 +593,19 @@ def zakura():
         b.series("Blocks verified per hour", 8,
                  [('sum by (region) (increase(zcash_chain_verified_block_total{job=~"zakura|ztreamer"}[1h]))', "{{region}}")],
                  "About 48 per hour at the tip (75 s blocks).", "none"),
+    ])
+    b.line([
+        b.series("Time since the last block", 12, [(BLOCK_AGE, "{{region}}")],
+                 "Seconds since each node verified a block. Blocks come every 75 s on average. All regions "
+                 "high: the network is slow. One region high: its node has a problem.", "s",
+                 defaults={"thresholds": thresholds((None, "green"), (900, "red")),
+                           "custom": {"thresholdsStyle": {"mode": "line"}}}),
+        b.stat("Node end of support", 12,
+               [(f"min by (region) (end_of_support_remaining_blocks{{{FILTER}}}) * 75", "{{region}}")],
+               "Time until this Zakura release stops (end of support height, 75 s per block). "
+               "Install a newer image before this time.", unit="s", decimals=0,
+               steps=((None, "red"), (14 * 86400, "orange"), (30 * 86400, "green")),
+               text="value_and_name", graph="none", h=8),
     ])
     b.line([
         b.series("Block verify time", 12,
@@ -534,6 +677,23 @@ def zakura():
 
 def ztreamer():
     b = Board("ztreamer", *BOARDS[3][1:])
+    b.row("Readiness and images")
+    pods = "region, pod, container, image"
+    info = 'kube_pod_container_info{pod=~".+-zecstack.*"}'
+    b.line([
+        b.timeline("ztreamer ready", 10, [(READY_REGION, "{{region}}")],
+                   "Readiness of the ztreamer pod in each region. Not ready: the gRPC health check fails, "
+                   "for example when the served tip is too old (freshness).", h=8),
+        b.table("Containers", 14, 8, ["region", "pod", "container", "image"], [
+            (pod_region("max", f"{info} * on (namespace, pod) group_left () "
+                               "(time() - max by (namespace, pod) (kube_pod_start_time))", pods), "Pod age", "s",
+             {"decimals": 0, "custom.width": 100}),
+            (pod_region("max", f"{info} * on (namespace, pod, container) group_left () "
+                               "max by (namespace, pod, container) (kube_pod_container_status_restarts_total)", pods),
+             "Restarts", "none", pct((None, "green"), (1, "orange"), (5, "red")) | {"custom.width": 100}),
+        ], "Image and age of each zecstack container. Use it to see which build runs in each region "
+           "and which pods started again."),
+    ])
     b.row("Index")
     b.line([
         b.series("Node and index height", 12,
@@ -587,6 +747,19 @@ def pir():
         b.timeline("Enhance roles", 12, [(pod('pir_ready{job="pir-enhance"}'), "{{pod}}")],
                    "Split Enhance only. Ingress needs a ready router; the router needs ready workers.", h=7),
     ], h=7)
+    b.row("Wallet requests")
+    b.line([
+        b.series("PIR requests by service and status", 12,
+                 [(svc(f"sum by (service, code) (rate(traefik_service_requests_total{{{PIR_SVC}}}[5m]))"),
+                   "{{service}} {{code}}")],
+                 "PIR requests per second through Traefik. 503: the product is not ready.",
+                 "reqps", stack=True, overrides=[color("/.* 5../", "red"), color("/.* 4../", "orange")]),
+        b.series("PIR request time", 12,
+                 [(svc(f"sum by (service) (rate(traefik_service_request_duration_seconds_sum{{{PIR_SVC}}}[5m])) "
+                       f"/ sum by (service) (rate(traefik_service_request_duration_seconds_count{{{PIR_SVC}}}[5m]))"),
+                   "{{service}}")],
+                 "Mean time of a PIR request, from request to the end of the response.", "s"),
+    ])
     b.row("Memory")
     b.line([
         b.series("PIR memory by process (anonymous)", 12,
@@ -626,7 +799,7 @@ def hosts():
     b = Board("hosts", *BOARDS[5][1:], node_var=True)
     n = sel(NODE)
     b.row("Hosts")
-    b.line([b.table("Hosts", 24, 6, ["node", "region"], [
+    b.line([b.table("Hosts", 24, 10, ["node", "region"], [
         (cpu("node, region", NODE), "CPU", "percentunit",
          pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
         (f'max by (node, region) (node_load5{n}) / count by (node, region) (node_cpu_seconds_total{{mode="idle",{NODE}}})',
@@ -636,12 +809,21 @@ def hosts():
         (f'max by (node, region) (node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})', "Root size", "bytes"),
         (f'max by (node, region) (1 - node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}} / node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})',
          "Root used", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
+        (f'min by (node, region) (node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}} '
+         f'/ (-deriv(node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}}[1d]) > 0))',
+         "Root full in", "s", pct((None, "red"), (7 * 86400, "orange"), (30 * 86400, "green")) | {"decimals": 0}),
         (raid_missing("node, region", NODE), "RAID", "none",
          {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
         (f'max by (node, region) (node_hwmon_temp_celsius{{chip=~".*nvme.*",{NODE}}})', "NVMe max", "celsius",
          pct((None, "green"), (60, "orange"), (70, "red"))),
+        (retransmits("node, region", NODE), "TCP retransmits", "percentunit",
+         pct((None, "green"), (0.04, "orange"), (0.1, "red")) | {"decimals": 2}),
+        (f'max by (node, region) (scrape_duration_seconds{{job="node",{FILTER},{NODE}}})', "Scrape time", "s",
+         pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 2}),
         (f'time() - max by (node, region) (node_boot_time_seconds{n})', "Uptime", "s"),
-    ], "One row per Kubernetes node. Root used includes the k3s volumes (/var/lib/rancher/k3s/storage).")], h=6)
+    ], "One row per Kubernetes node. Root used includes the k3s volumes (/var/lib/rancher/k3s/storage). "
+       "Root full in: time until the root filesystem is full at the rate of the last day; empty: it does not fill. "
+       "Scrape time: time that Prometheus needs to read node-exporter on the host.")], h=10)
     b.row("CPU and memory")
     b.line([
         b.series("CPU busy", 8, [(cpu("node", NODE), "{{node}}")],
@@ -684,6 +866,22 @@ def hosts():
                   (f'-sum by (node) (rate(node_network_transmit_bytes_total{{device="tailscale0",{NODE}}}[5m]))', "{{node}} out")],
                  "Cluster traffic (Flannel, metrics, kubectl) on tailscale0. Out is below zero.", "Bps"),
     ])
+    public = 'device=~"en.*|eth.*|bond.*"'
+    b.line([
+        b.series("TCP retransmits", 8, [(retransmits("node", NODE), "{{node}}")],
+                 "Share of TCP segments that the host sent again. Compare with the usual value of the host. "
+                 "A rise shows packet loss on the path to its clients or peers.", "percentunit"),
+        b.series("Scrape time", 8,
+                 [(f'max by (node, job) (scrape_duration_seconds{{job=~"node|kubelet|traefik",{FILTER},{NODE}}})',
+                   "{{node}} {{job}}")],
+                 "Time that Prometheus needs to read each target on the host. All jobs of one host rise "
+                 "together: the network path from the monitoring node is slow or loses packets. "
+                 "At 10 s the scrape fails.", "s"),
+        b.series("Interface errors and drops", 8,
+                 [(" + ".join(f"sum by (node) (rate(node_network_{m}_total{{{public},{NODE}}}[5m]))"
+                              for m in ("receive_errs", "receive_drop", "transmit_errs", "transmit_drop")), "{{node}}")],
+                 "Packets per second with errors or dropped on the public interfaces. Usually 0.", "pps"),
+    ])
     b.row("Containers")
     b.line([
         b.series("CPU by container", 12,
@@ -693,7 +891,47 @@ def hosts():
                  [(f'sum by (pod, container) (container_memory_working_set_bytes{{container!="",{NODE}}}) > 50e6', "{{pod}} {{container}}")],
                  "Working set per container (above 50 MB).", "bytes", stack=True),
     ])
+    b.line([
+        b.series("Memory against limit", 8,
+                 [(f'max by (pod, container) (container_memory_working_set_bytes{{container!="",{NODE}}} '
+                   f'/ (container_spec_memory_limit_bytes{{container!="",{NODE}}} > 0)) > 0.5', "{{pod}} {{container}}")],
+                 "Working set as a share of the memory limit, for containers above 50 %. At 100 % the kernel "
+                 "kills the container.", "percentunit",
+                 defaults={"min": 0, "max": 1, "thresholds": thresholds((None, "green"), (0.9, "red")),
+                           "custom": {"thresholdsStyle": {"mode": "line"}}}),
+        b.series("CPU throttling", 8,
+                 [(f'sum by (pod, container) (rate(container_cpu_cfs_throttled_periods_total{{container!="",{NODE}}}[5m])) '
+                   f'/ sum by (pod, container) (rate(container_cpu_cfs_periods_total{{container!="",{NODE}}}[5m])) > 0.01',
+                   "{{pod}} {{container}}")],
+                 "Share of CPU periods in which the CPU limit stopped the container (above 1 %). "
+                 "Only containers with a CPU limit.", "percentunit"),
+        b.series("Out-of-memory kills", 8,
+                 [(f'sum by (pod, container) (increase(container_oom_events_total{{container!="",{NODE}}}[1h])) > 0',
+                   "{{pod}} {{container}}"),
+                  (f"sum by (node) (increase(node_vmstat_oom_kill{n}[1h])) > 0", "{{node}} (host)")],
+                 "Kills by a container memory limit or by the host kernel in the last hour. Empty: none.",
+                 "none", bars=True),
+    ])
     b.row("Kubernetes")
+    b.line([
+        b.timeline("Node ready", 8,
+                   [(f'max by (node) (kube_node_status_condition{{condition="Ready",status="true",{NODE}}}) '
+                     f"and on (node) node_uname_info{n}", "{{node}}")],
+                   "Kubernetes Ready condition of each node. Red: the control plane gets no heartbeat "
+                   "from the kubelet, for example on a network fault.", h=7),
+        b.timeline("Node targets up", 8,
+                   [(f'min by (node) (up{{job=~"node|kubelet|traefik",{FILTER},{NODE}}})', "{{node}}")],
+                   "Red: Prometheus cannot read node-exporter, the kubelet or Traefik on the host.",
+                   h=7, mappings=UP),
+        b.table("Pods terminating or pending", 8, 7, ["namespace", "pod"], [
+            ("time() - max by (namespace, pod) (kube_pod_deletion_timestamp)", "Terminating for", "s",
+             pct((None, "green"), (120, "orange"), (600, "red")) | {"decimals": 0}),
+            ('(time() - max by (namespace, pod) (kube_pod_created)) and on (namespace, pod) '
+             'max by (namespace, pod) (kube_pod_status_phase{phase="Pending"}) == 1', "Pending for", "s",
+             pct((None, "green"), (120, "orange"), (600, "red")) | {"decimals": 0}),
+        ], "Pods that Kubernetes deletes or cannot start, and for how long. A pod that stays here is stuck: "
+           "its node does not answer, or it cannot get a volume or an image. Empty: none."),
+    ], h=7)
     b.line([
         b.table("Pods not ready", 12, 7, ["namespace", "pod"], [
             ('max by (namespace, pod) (kube_pod_status_ready{condition="true"}) == 0 '

@@ -6,6 +6,23 @@ metadata:
   labels:
     {{- include "zecstack.labels" . | nindent 4 }}
 data:
+  {{- /* Region locations for the map: region labels, latitude, longitude. */}}
+  {{- $locations := list }}
+  {{- $own := dict "region" (include "zecstack.region" .) }}
+  {{- with .Values.area }}{{ $_ := set $own "area" . }}{{ end }}
+  {{- if hasKey .Values.location "latitude" }}
+  {{- $locations = append $locations (dict "labels" $own "at" .Values.location) }}
+  {{- end }}
+  {{- range .Values.monitoring.regions }}
+  {{- if .location }}
+  {{- $l := dict "region" (.region | default .release) }}
+  {{- with .area }}{{ $_ := set $l "area" . }}{{ end }}
+  {{- $locations = append $locations (dict "labels" $l "at" .location) }}
+  {{- end }}
+  {{- end }}
+  {{- $ruleFiles := list }}
+  {{- if .Values.monitoring.alerts.enabled }}{{ $ruleFiles = append $ruleFiles "/etc/config/alerts.yml" }}{{ end }}
+  {{- if $locations }}{{ $ruleFiles = append $ruleFiles "/etc/config/regions.yml" }}{{ end }}
   prometheus.yml: |
     global:
       scrape_interval: 30s
@@ -13,7 +30,11 @@ data:
     {{- if .Values.monitoring.alerts.enabled }}
       external_labels:
         deployment: {{ .Values.monitoring.alerts.deployment | quote }}
-    rule_files: [/etc/config/alerts.yml]
+    {{- end }}
+    {{- with $ruleFiles }}
+    rule_files: {{ toJson . }}
+    {{- end }}
+    {{- if .Values.monitoring.alerts.enabled }}
     alerting:
       alertmanagers:
         - static_configs:
@@ -176,5 +197,20 @@ data:
   {{- if .Values.monitoring.alerts.enabled }}
   alerts.yml: |
     {{- .Files.Get "files/alerts.yml" | nindent 4 }}
+  {{- end }}
+  {{- with $locations }}
+  # A constant series per region gives the map its coordinates.
+  regions.yml: |
+    groups:
+      - name: zecstack-regions
+        rules:
+          {{- range . }}
+          - record: zecstack_region_latitude
+            expr: vector({{ .at.latitude }})
+            labels: {{ toJson .labels }}
+          - record: zecstack_region_longitude
+            expr: vector({{ .at.longitude }})
+            labels: {{ toJson .labels }}
+          {{- end }}
   {{- end }}
 {{- end }}
