@@ -388,7 +388,7 @@ def overview():
          "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
         (cpu("region", HAS_REGION), "CPU", "percentunit", pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
         (mem("region", HAS_REGION), "Memory", "percentunit", pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
-        (disk("region", HAS_REGION), "Disk", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
+        (disk("region", HAS_REGION), "Disk", "percentunit", pct((None, "green"), (0.80, "orange"), (0.90, "red"))),
         (raid_missing("region", HAS_REGION), "RAID", "none", {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
         (pod_region("sum", RESTARTS),
          "Restarts 24h", "none", pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 0}),
@@ -808,7 +808,7 @@ def hosts():
          pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
         (f'max by (node, region) (node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})', "Root size", "bytes"),
         (f'max by (node, region) (1 - node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}} / node_filesystem_size_bytes{{{FS},mountpoint="/",{NODE}}})',
-         "Root used", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
+         "Root used", "percentunit", pct((None, "green"), (0.80, "orange"), (0.90, "red"))),
         (f'min by (node, region) (node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}} '
          f'/ (-deriv(node_filesystem_avail_bytes{{{FS},mountpoint="/",{NODE}}}[1d]) > 0))',
          "Root full in", "s", pct((None, "red"), (7 * 86400, "orange"), (30 * 86400, "green")) | {"decimals": 0}),
@@ -837,7 +837,7 @@ def hosts():
     b.line([
         b.series("Filesystem used", 8,
                  [(f'max by (node, mountpoint) (1 - node_filesystem_avail_bytes{{{FS},{NODE}}} / node_filesystem_size_bytes{{{FS},{NODE}}})', "{{node}} {{mountpoint}}")],
-                 "Used share per filesystem. Alert above 85 %.", "percentunit", defaults={"max": 1, "min": 0}),
+                 "Used share per filesystem. Alert below 10 % free.", "percentunit", defaults={"max": 1, "min": 0}),
         b.series("Disk busy", 8,
                  [(f'rate(node_disk_io_time_seconds_total{{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+|vd[a-z]+|md[0-9]+",{NODE}}}[5m])', "{{node}} {{device}}")],
                  "Share of time with I/O in flight, per device.", "percentunit"),
