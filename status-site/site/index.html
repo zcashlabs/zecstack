@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fastz.cash status</title>
 <meta name="description" content="Live status of the fastz.cash Zcash wallet servers: seven regions, block height, latency, uptime and incidents. By Zcash Labs.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.fastz.cash; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.fastz.cash https://zec.rocks https://status.zec.global; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#171415">
@@ -24,88 +24,78 @@
   <symbol id="i-degraded" viewBox="0 0 16 16"><path d="M8 1.2l7.3 13.1H.7z" fill="currentColor"/><path d="M8 6v4" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1" fill="var(--bg)"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="currentColor"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-unknown" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5v-.2c0-.7-.6-1.3-1.3-1.3H3.8c-.7 0-1.3.6-1.3 1.300v5.4c0 .7.6 1.3 1.3 1.3H4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
-  <symbol id="i-mark" viewBox="0 0 100 100"><polygon class="mark-d" points="50,3 97,50 50,97 3,50" stroke-width="7.5"/><polygon points="30,34 70,34 70,41.5 42,58.500 70,58.500 70,66 30,66 30,58.500 58,41.5 30,41.5" fill="#F4B728"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 100 100"><polygon class="mark-d" points="50,3 97,50 50,97 3,50" stroke-width="7.5"/><polygon points="30,34 70,34 70,41.5 42,58.5 70,58.5 70,66 30,66 30,58.5 58,41.5 30,41.5" fill="#F4B728"/></symbol>
 </svg>
 
-<header>
-  <div class="wrap">
-    <a class="brand" href="./"><svg width="40" height="40" aria-hidden="true"><use href="#i-mark"/></svg><b>fastz status</b><span>Zcash Labs</span></a>
-    <div class="tools">
-      <p class="updated" id="updated" aria-live="off">Loading…</p>
-      <button type="button" class="ghost" id="theme" aria-label="Colour theme">Theme: auto</button>
-    </div>
-  </div>
+<header class="wrap">
+  <a class="brand" href="./"><svg width="32" height="32" aria-hidden="true"><use href="#i-mark"/></svg><b>fastz status</b></a>
+  <p class="updated" id="updated">Loading…</p>
+  <button type="button" class="btn" id="theme" aria-label="Colour theme">Auto</button>
 </header>
 
-<main id="main">
-  <noscript><div class="wrap"><p class="notice">This page needs JavaScript to read the status data. You can read the data directly: <a href="data/status.json">status.json</a>.</p></div></noscript>
-  <div class="wrap" id="notices" aria-live="polite"></div>
+<main id="main" class="wrap">
+  <noscript><p class="notice">This page needs JavaScript to read the status data. You can read the data directly: <a href="data/status.json">status.json</a>.</p></noscript>
+  <div id="notices" aria-live="polite"></div>
 
-  <section class="hero wrap" aria-labelledby="verdict">
-    <p class="label">Zcash wallet servers</p>
+  <section class="top" aria-labelledby="verdict">
     <h1 id="verdict" class="s-unknown">Checking…</h1>
-    <p class="tag" id="verdict-detail">Reading the latest check.</p>
+    <p class="lede" id="verdict-detail">Reading the latest check.</p>
     <ul class="issues" id="verdict-list"></ul>
-    <dl class="stats" id="stats"></dl>
-  </section>
-
-  <section class="wrap block" aria-labelledby="h-use">
-    <h2 id="h-use">Which server should my wallet use?</h2>
-    <p class="lede" id="use-lede">Use the global name. It sends your wallet to the nearest region that is ready, and moves you when a region fails.</p>
-    <div class="picker" id="picker"></div>
-    <div class="mine">
-      <button type="button" class="solid" id="mine-run">Check from my connection</button>
-      <p id="mine-out" role="status">Is it you or us? Your browser asks each server directly and measures the time. No data goes to a third party.</p>
-    </div>
-  </section>
-
-  <section class="wrap block" aria-labelledby="h-regions">
-    <h2 id="h-regions">Regions</h2>
-    <p class="lede" id="regions-lede">Seven regions, each with its own full node. When a region is not ready, a different region answers for it.</p>
     <div class="map" id="map"></div>
-    <div class="scroll" id="regions"></div>
   </section>
 
-  <section class="wrap block" aria-labelledby="h-pir">
-    <h2 id="h-pir">Private queries (PIR)</h2>
-    <p class="lede" id="pir-lede">Private information retrieval lets a wallet ask for data, and the server cannot see what the wallet asked for.</p>
-    <div id="pir"></div>
+  <section aria-labelledby="h-use">
+    <h2 id="h-use">Server for your wallet</h2>
+    <div class="primary" id="primary"></div>
+    <p class="lede" id="use-lede"></p>
   </section>
 
-  <section class="wrap block" aria-labelledby="h-uptime">
-    <h2 id="h-uptime">Uptime</h2>
-    <p class="lede" id="uptime-lede">One bar for each day (UTC). Point at a bar, or focus a row and use the arrow keys.</p>
-    <div id="uptime"></div>
-    <ul class="legend" aria-label="Bar colours">
-      <li><i class="b-ok"></i>No problems</li>
-      <li><i class="b-failover"></i>Failover or lag, wallets worked</li>
-      <li><i class="b-degraded"></i>Short downtime</li>
-      <li><i class="b-down"></i>More than 5% downtime</li>
-      <li><i class="b-none"></i>No data</li>
-    </ul>
+  <section aria-labelledby="h-mine">
+    <h2 id="h-mine">Is it me or fastz?</h2>
+    <p class="lede">Press the button and your browser contacts the global name and each fastz region directly, and two other operators (zec.rocks and status.zec.global) for comparison. It measures if they answer and how long one round trip takes. It is not a sync speed test. Nothing runs until you press the button.</p>
+    <p class="mine"><button type="button" class="btn main" id="mine-run">Check from my connection</button></p>
+    <p class="mine-verdict" id="mine-verdict" role="status"></p>
+    <ol class="rank" id="mine-rank"></ol>
   </section>
 
-  <section class="wrap block" aria-labelledby="h-incidents">
+  <section aria-labelledby="h-names">
+    <h2 id="h-names">All names</h2>
+    <div id="names"></div>
+  </section>
+
+  <section aria-labelledby="h-more">
+    <h2 id="h-more">More</h2>
+    <details id="d-pir"><summary id="pir-sum" data-k="pir">Private queries (PIR)</summary>
+      <p class="lede">Private information retrieval lets a wallet ask for data, and the server cannot see what the wallet asked for. All names give access to it.</p>
+      <div id="pir"></div>
+    </details>
+    <details id="d-up"><summary id="up-sum" data-k="up">Uptime</summary>
+      <p class="lede">One bar for each day (UTC). Point at a bar, or focus a row and use the arrow keys.</p>
+      <div id="uptime"></div>
+      <ul class="legend" aria-label="Bar colours">
+        <li><i class="b-ok"></i>No problems</li>
+        <li><i class="b-failover"></i>Failover or lag, wallets worked</li>
+        <li><i class="b-degraded"></i>Short downtime</li>
+        <li><i class="b-down"></i>More than 5% downtime</li>
+        <li><i class="b-none"></i>No data</li>
+      </ul>
+    </details>
+  </section>
+
+  <section aria-labelledby="h-incidents">
     <h2 id="h-incidents">Incidents</h2>
     <div id="incidents"></div>
   </section>
 
-  <section class="wrap block" aria-labelledby="h-how">
-    <h2 id="h-how">How this page works</h2>
-    <div class="how">
-      <p id="how-probe">A probe outside our network connects to each public name as a wallet does. It asks for the server information and the latest block, and reads <code>/health</code>.</p>
-      <p>“Behind the network” compares each server with independent public Zcash servers. Latency is the time for one request from the probe. Your latency is different: use “Check from my connection”.</p>
-      <p>The data is public: <a href="data/status.json" id="link-status">status.json</a> and <a href="data/history.json" id="link-history">history.json</a>. This page sets no cookies and loads nothing from third parties.</p>
-    </div>
-  </section>
+  <p class="how" id="how"></p>
 </main>
 
-<footer>
-  <div class="wrap">
-    <a class="by" href="https://zcashlabs.com"><svg width="40" height="40" aria-hidden="true"><use href="#i-mark"/></svg>A Zcash Labs project</a>
-    <nav aria-label="Links"><a href="https://github.com/zcashlabs/ztreamer">Served by ztreamer</a><a href="https://github.com/zakura-core/zakura">Built on Zakura</a><a href="https://github.com/zcashlabs">GitHub</a><a href="https://x.com/zcashlabs">X</a></nav>
-  </div>
+<footer class="wrap">
+  <a href="https://zcashlabs.com">A Zcash Labs project</a>
+  <a href="https://github.com/zcashlabs/ztreamer">ztreamer</a>
+  <a href="https://github.com/zakura-core/zakura">Zakura</a>
+  <a href="data/status.json" id="link-status">status.json</a>
+  <a href="data/history.json" id="link-history">history.json</a>
 </footer>
 
 <div class="sr" id="live" role="status" aria-live="polite"></div>
