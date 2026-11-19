@@ -1,0 +1,42 @@
+{
+  "interval_seconds": 60,
+  "history_days": 90,
+  "grpc_service": "cash.z.wallet.sdk.rpc.CompactTxStreamer",
+  "thresholds": {
+    "lag_blocks": 4,
+    "pir_lag_blocks": 20,
+    "slow_ms": 3000,
+    "timeout_seconds": 8,
+    "confirm_checks": 2,
+    "inside_max_age_seconds": 300
+  },
+  "endpoints": [
+    {"id": "rpc", "kind": "global", "host": "rpc.fastz.cash", "port": 443, "label": "Global", "members": ["usw", "use", "sa", "lon", "de", "sg", "jp"]},
+    {"id": "na", "kind": "area", "host": "na.fastz.cash", "port": 443, "label": "North America", "area": "na", "members": ["usw", "use"]},
+    {"id": "eu", "kind": "area", "host": "eu.fastz.cash", "port": 443, "label": "Europe", "area": "eu", "members": ["lon", "de"]},
+    {"id": "ap", "kind": "area", "host": "ap.fastz.cash", "port": 443, "label": "Asia Pacific", "area": "ap", "members": ["sg", "jp"]},
+    {"id": "usw", "kind": "region", "host": "usw.fastz.cash", "port": 443, "label": "Hillsboro, Oregon", "area": "na", "lat": 45.52, "lon": -122.99},
+    {"id": "use", "kind": "region", "host": "use.fastz.cash", "port": 443, "label": "Virginia", "area": "na", "lat": 38.9, "lon": -77.5},
+    {"id": "sa", "kind": "region", "host": "sa.fastz.cash", "port": 443, "label": "São Paulo", "area": "sa", "lat": -23.55, "lon": -46.63},
+    {"id": "lon", "kind": "region", "host": "lon.fastz.cash", "port": 443, "label": "London", "area": "eu", "lat": 51.51, "lon": -0.13},
+    {"id": "de", "kind": "region", "host": "de.fastz.cash", "port": 443, "label": "Frankfurt", "area": "eu", "lat": 50.11, "lon": 8.68},
+    {"id": "sg", "kind": "region", "host": "sg.fastz.cash", "port": 443, "label": "Singapore", "area": "ap", "lat": 1.35, "lon": 103.82},
+    {"id": "jp", "kind": "region", "host": "jp.fastz.cash", "port": 443, "label": "Osaka", "area": "ap", "lat": 34.69, "lon": 135.5}
+  ],
+  "references": [
+    {"id": "zec.rocks", "host": "zec.rocks", "port": 443},
+    {"id": "eu.zec.rocks", "host": "eu.zec.rocks", "port": 443}
+  ],
+  "pir": {
+    "host": "rpc.fastz.cash",
+    "port": 443,
+    "served_from": "de",
+    "products": [
+      {"id": "status", "label": "Status", "description": "Reads the status of recent transactions.", "path": "/status/v1/init", "height_field": "anchor_height"},
+      {"id": "receiver", "label": "Receiver", "description": "Finds payments to a restored wallet.", "path": "/receiver/v1/block-filters/head", "height_field": "tip.height"},
+      {"id": "transaction_details", "label": "Transaction details", "description": "Gets the details of transparent transactions.", "path": "/v2/txid/init", "height_field": "covered_through"},
+      {"id": "transparent_history", "label": "Transparent history", "description": "Gets the history of transparent addresses.", "path": "/v2/shards/init", "height_field": "covered_through"},
+      {"id": "enhance", "label": "Enhance", "description": "Gets the encrypted data that completes a note.", "path": "/enhance/v1/init", "height_field": "anchor_height"}
+    ]
+  }
+}

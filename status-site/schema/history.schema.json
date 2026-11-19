@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fastz-status-history/1",
+  "title": "history.json: daily uptime and incidents",
+  "description": "The collector reads this file, adds the new check and writes it again. Keep the file between runs.",
+  "type": "object",
+  "required": ["schema", "generated_at", "days", "uptime", "incidents", "state"],
+  "properties": {
+    "schema": {"const": "fastz-status-history/1"},
+    "generated_at": {"$ref": "#/$defs/time"},
+    "mock": {"type": "boolean"},
+    "days": {"type": "integer", "description": "Days that the file keeps (default 90)."},
+    "uptime": {
+      "type": "object",
+      "description": "Key: endpoint id, or \"pir.\" + product id. Value: one entry for each UTC day with checks, oldest first. A day without an entry has no data.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["date", "checks", "up", "degraded"],
+          "properties": {
+            "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+            "checks": {"type": "integer", "minimum": 0},
+            "up": {"type": "integer", "minimum": 0, "description": "Checks with an answer for wallets (status not down). Uptime = up / checks."},
+            "degraded": {"type": "integer", "minimum": 0, "description": "Part of up: checks with status failover or degraded."}
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "incidents": {
+      "type": "array",
+      "description": "Newest first. Resolved incidents older than `days` are removed.",
+      "items": {
+        "type": "object",
+        "required": ["id", "auto", "kind", "severity", "title", "affected", "started_at", "resolved_at", "updates"],
+        "properties": {
+          "id": {"type": "string"},
+          "auto": {"type": "boolean", "description": "True: the collector opened it after `confirm_checks` bad checks. False: an operator wrote it."},
+          "kind": {"enum": ["outage", "failover", "degraded", "maintenance", "notice"]},
+          "severity": {"enum": ["minor", "major", "maintenance"]},
+          "title": {"type": "string"},
+          "affected": {"type": "array", "items": {"type": "string"}, "description": "Keys as in `uptime`."},
+          "started_at": {"$ref": "#/$defs/time"},
+          "resolved_at": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}], "description": "Null: ongoing."},
+          "updates": {
+            "type": "array",
+            "items": {"type": "object", "required": ["at", "text"], "properties": {"at": {"$ref": "#/$defs/time"}, "text": {"type": "string"}}}
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "description": "Memory of the collector between runs. The page does not read it.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["bad"],
+        "properties": {"bad": {"type": "integer"}, "bad_since": {"type": "string"}, "incident": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}
+  }
+}

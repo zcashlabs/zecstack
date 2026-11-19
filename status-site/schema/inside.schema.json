@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fastz-inside/1",
+  "title": "Optional aggregate that we push from inside",
+  "description": "A job inside the private network writes this small file to a place that the collector can read. It contains only the fields below. The collector copies these fields and no others, and ignores a file that is older than `inside_max_age_seconds`.",
+  "type": "object",
+  "required": ["schema", "generated_at", "regions"],
+  "properties": {
+    "schema": {"const": "fastz-inside/1"},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+    "regions": {
+      "type": "object",
+      "description": "Key: region id, as in endpoints.json.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "ready": {"type": "boolean", "description": "The wallet server of the region is ready."},
+          "height": {"type": "integer", "description": "Tip that the region serves."},
+          "version": {"type": "string"},
+          "serving_for": {"type": "array", "items": {"type": "string"}, "description": "Region ids for which this region answers at this time (failover)."}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fastz-status/1",
+  "title": "status.json: the result of one check",
+  "description": "A new required field or a changed meaning gets a new schema number. New optional fields keep the number.",
+  "type": "object",
+  "required": ["schema", "generated_at", "interval_seconds", "probe", "overall", "network", "endpoints", "pir"],
+  "properties": {
+    "schema": {"const": "fastz-status/1"},
+    "generated_at": {"$ref": "#/$defs/time", "description": "End of the check, UTC."},
+    "interval_seconds": {"type": "integer", "minimum": 1, "description": "Time between checks. The page calls the data old after 3 intervals + 60 s."},
+    "mock": {"type": "boolean", "description": "True for sample data. The page shows a notice."},
+    "probe": {
+      "type": "object",
+      "required": ["name", "location"],
+      "properties": {"name": {"type": "string"}, "location": {"type": "string", "description": "Shown on the page: latency is from this place."}}
+    },
+    "overall": {
+      "type": "object",
+      "required": ["status", "regions_total", "regions_serving", "regions_local"],
+      "properties": {
+        "status": {"enum": ["operational", "degraded", "partial_outage", "major_outage"], "description": "major_outage: the global name is down, or half or more of the regions are down. partial_outage: an endpoint is down, or all PIR products are down. degraded: failover, lag, slow answers or a PIR product that is not ready."},
+        "regions_total": {"type": "integer"},
+        "regions_serving": {"type": "integer", "description": "Regions that answer wallet gRPC (from their own server or through failover)."},
+        "regions_local": {"type": "integer", "description": "Regions that answer from their own server (/health gives 200)."}
+      }
+    },
+    "network": {
+      "type": "object",
+      "required": ["chain", "best_height", "reference_height", "references"],
+      "properties": {
+        "chain": {"type": "string"},
+        "best_height": {"$ref": "#/$defs/height", "description": "Highest tip of our endpoints."},
+        "reference_height": {"$ref": "#/$defs/height", "description": "Highest tip of the independent reference servers. Null: no reference answered."},
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "ok", "height", "latency_ms"],
+            "properties": {"name": {"type": "string"}, "ok": {"type": "boolean"}, "height": {"$ref": "#/$defs/height"}, "latency_ms": {"$ref": "#/$defs/ms"}, "error": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "host", "port", "label", "status", "reason", "health_http_status", "grpc_ok", "height", "behind_best", "behind_network", "connect_ms", "latency_ms", "checked_at"],
+        "properties": {
+          "id": {"type": "string", "description": "Key of this endpoint in history.json."},
+          "kind": {"enum": ["global", "area", "region"]},
+          "host": {"type": "string"},
+          "port": {"type": "integer"},
+          "label": {"type": "string"},
+          "area": {"type": "string"},
+          "members": {"type": "array", "items": {"type": "string"}, "description": "Region ids behind a shared name."},
+          "lat": {"type": "number"},
+          "lon": {"type": "number"},
+          "status": {"enum": ["operational", "degraded", "failover", "down"], "description": "down: no answer to wallet gRPC. failover: gRPC answers, /health is not 200 (a different region answers). degraded: lag above the limit, slow answers, or a tip hash that is different from the other servers."},
+          "reason": {"type": "string", "description": "One short sentence for people."},
+          "health_http_status": {"type": "integer", "description": "200 ready, 503 local server not ready, 0 no HTTP answer."},
+          "grpc_ok": {"type": "boolean"},
+          "error": {"type": "string"},
+          "height": {"$ref": "#/$defs/height", "description": "From GetLatestBlock."},
+          "hash": {"type": "string", "description": "Tip hash, hex, display byte order."},
+          "behind_best": {"$ref": "#/$defs/height", "description": "Blocks behind the best of our endpoints."},
+          "behind_network": {"$ref": "#/$defs/height", "description": "Blocks behind network.reference_height. Never less than 0."},
+          "connect_ms": {"$ref": "#/$defs/ms", "description": "DNS + TCP + TLS from the probe."},
+          "latency_ms": {"$ref": "#/$defs/ms", "description": "One GetLatestBlock on the open connection."},
+          "version": {"type": "string", "description": "LightdInfo.version"},
+          "vendor": {"type": "string", "description": "LightdInfo.vendor"},
+          "node": {"type": "string", "description": "LightdInfo.zcashdSubversion"},
+          "routed_to": {"type": "string", "description": "Shared names only: the region id that answered the probe (same server address)."},
+          "checked_at": {"$ref": "#/$defs/time"},
+          "inside": {
+            "type": "object",
+            "description": "Optional, from the aggregate pushed from inside (inside.schema.json).",
+            "properties": {
+              "ready": {"type": "boolean"},
+              "height": {"type": "integer"},
+              "version": {"type": "string"},
+              "serving_for": {"type": "array", "items": {"type": "string"}},
+              "observed_at": {"$ref": "#/$defs/time"}
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "pir": {
+      "type": "object",
+      "required": ["status", "host", "served_from", "products"],
+      "properties": {
+        "status": {"enum": ["operational", "degraded", "down"]},
+        "host": {"type": "string", "description": "Public name that the probe used."},
+        "served_from": {"type": "string", "description": "Region id."},
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "description", "status", "reason", "ready", "http_status", "height", "behind_network", "latency_ms", "checked_at"],
+            "properties": {
+              "id": {"type": "string", "description": "History key is \"pir.\" + id."},
+              "label": {"type": "string"},
+              "description": {"type": "string"},
+              "status": {"enum": ["operational", "degraded", "down"]},
+              "reason": {"type": "string"},
+              "ready": {"type": "boolean", "description": "The public path of the product gave HTTP 200."},
+              "http_status": {"type": "integer"},
+              "height": {"$ref": "#/$defs/height", "description": "Block height that the product data covers."},
+              "behind_network": {"$ref": "#/$defs/height"},
+              "latency_ms": {"$ref": "#/$defs/ms"},
+              "checked_at": {"$ref": "#/$defs/time"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+    "height": {"type": ["integer", "null"], "minimum": 0},
+    "ms": {"type": ["integer", "null"], "minimum": 0}
+  }
+}
