@@ -84,7 +84,7 @@
       ["Regions serving", `${o.regions_serving}<small>of ${o.regions_total}</small>`],
       [`Latest block${net.chain ? `, ${esc(net.chain)}net` : ""}`, num(net.best_height)],
       ["Behind the network", lag == null ? "—<small>no reference</small>" : `${num(lag)}<small>block${lag === 1 ? "" : "s"}</small>`],
-      [`Global uptime, ${series ? series.length : (S.history && S.history.days) || 90} d`, p == null ? "—" : `${p}<small>%</small>`],
+      [`Global uptime, ${series ? series.filter((d) => d.checks).length : 0} d`, p == null ? "—" : `${p}<small>%</small>`],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   }
 
@@ -200,11 +200,12 @@
     const row = (key, label, host) => {
       const byDate = Object.fromEntries((H.uptime[key] || []).map((d) => [d.date, d]));
       const p = pct(H.uptime[key]);
+      const nd = (H.uptime[key] || []).filter((d) => d.checks).length;
       const bars = dates.map((d) => `<i class="${dayInfo(byDate[d], s.interval_seconds).cls}"></i>`).join("");
       return `<div class="up"><span class="who">${esc(label)}${host ? `<code>${esc(host)}</code>` : ""}</span>
         <div class="bars" tabindex="0" role="slider" aria-orientation="horizontal" aria-label="${esc(label)}: day" aria-valuemin="1" aria-valuemax="${dates.length}"
-          aria-valuenow="${dates.length}" aria-valuetext="${p == null ? "No data" : `${p}% uptime in ${dates.length} days`}" data-key="${esc(key)}" data-k="up-${esc(key)}">${bars}</div>
-        <span class="pct">${p == null ? "—" : p + "%"}</span></div>`;
+          aria-valuenow="${dates.length}" aria-valuetext="${p == null ? "No data" : `${p}% uptime over ${nd} ${nd === 1 ? "day" : "days"} with checks`}" data-key="${esc(key)}" data-k="up-${esc(key)}">${bars}</div>
+        <span class="pct" title="${nd} ${nd === 1 ? "day" : "days"} with checks">${p == null ? "—" : p + "%"}</span></div>`;
     };
     const eps = (f) => s.endpoints.filter(f).map((e) => row(e.id, e.label, e.host)).join("");
     const axis = `<div class="axis" aria-hidden="true"><div><span>${day(dates[0])}</span><span>Today</span></div></div>`;
@@ -244,7 +245,11 @@
   function renderIncidents() {
     const H = S.history, s = S.status, box = $("incidents");
     if (!H) { box.innerHTML = '<p class="empty">No history data.</p>'; return; }
-    if (!H.incidents.length) { box.innerHTML = `<p class="empty">No incidents in the last ${H.days} days.</p>`; return; }
+    if (!H.incidents.length) {
+      const first = Object.values(H.uptime).flat().filter((d) => d.checks).map((d) => d.date).sort()[0];
+      box.innerHTML = `<p class="empty">${first ? `No incidents since checks began on ${day(first)}.` : "No checks yet."}</p>`;
+      return;
+    }
     const names = Object.fromEntries([...s.endpoints.map((e) => [e.id, e.host]), ...s.pir.products.map((p) => ["pir." + p.id, `PIR ${p.label}`])]);
     const one = (x) => {
       const open = !x.resolved_at;

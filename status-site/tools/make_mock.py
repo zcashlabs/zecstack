@@ -127,7 +127,7 @@ def history(scenario):
 
 
 def main():
-    for scenario, out in (("ok", ROOT / "site" / "data"), ("incident", ROOT / "site" / "data" / "mock-incident")):
+    for scenario, out in (("ok", ROOT / "site" / "data" / "mock"), ("incident", ROOT / "site" / "data" / "mock-incident")):
         out.mkdir(parents=True, exist_ok=True)
         (out / "status.json").write_text(json.dumps(status(scenario), indent=2, ensure_ascii=False) + "\n")
         (out / "history.json").write_text(json.dumps(history(scenario), separators=(",", ":"), ensure_ascii=False) + "\n")

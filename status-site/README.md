@@ -12,14 +12,15 @@ python3 -m http.server 8000 --directory status-site/site
 
 - <http://localhost:8000/>: sample data, all fine.
 - <http://localhost:8000/?data=data/mock-incident>: sample data with an outage, a failover and a lagging region.
-- <http://localhost:8000/?data=data/real-sample>: one real run of the collector. The page says that the data is old; this is correct.
+- <http://localhost:8000/?data=data/mock>: sample data with no problems. The sample history is invented (90 days); the page says "Sample data".
 
 ## Parts
 
 | Path | Purpose |
 |---|---|
 | `site/` | The page: `index.html`, `assets/` (CSS, JS, fonts, map), `data/`. No build step. |
-| `site/data/status.json`, `history.json` | The data that the page reads. Checked in as sample data. In production, the collector writes these two files. |
+| `site/data/status.json`, `history.json` | The data that the page reads by default. The collector writes them; they are not checked in. History starts at the first check. |
+| `site/data/mock/`, `site/data/mock-incident/` | Sample data from `tools/make_mock.py`. Shown only with `?data=`. |
 | `collector/` | The collector (Go, standard library only) and `endpoints.json`, the list of endpoints. |
 | `schema/` | JSON Schema for `status.json`, `history.json` and the optional inside aggregate. |
 | `tools/make_mock.py` | Makes the sample data. |
