@@ -47,6 +47,9 @@ freshness:
 # Region name. Prometheus adds it as the "region" label to this release's
 # metrics. Empty: the release name. Run one release per region.
 region: ""
+# Group of regions, for example a continent ("na", "eu", "ap"). Prometheus adds
+# it as the "area" label. Dashboards filter and sum by it. Empty: no label.
+area: ""
 ingress:
   # Disable for private access without public DNS or cert-manager.
   enabled: true
@@ -142,12 +145,14 @@ monitoring:
   #   prometheus.prometheus-node-exporter.enabled: true   (hosts)
   #   prometheus.kube-state-metrics.enabled: true         (pods)
   # Keep node-exporter on the node IP (listenOnAllInterfaces: false) and let only
-  # the cluster network reach port 9100.
+  # the cluster network reach port 9100. Node labels zecstack-region and
+  # zecstack-area give the "region" and "area" labels of node and kubelet metrics.
   cluster:
     enabled: false
   # Other region releases in this namespace that this Prometheus scrapes
   # (ztreamer and Zakura). Each item: release (required), region (default:
-  # release), mode (default: remote), and pir for a release with PIR:
+  # release), area (default: none), mode (default: remote), and pir for a
+  # release with PIR:
   #   pir: {query: true, publisher: true, enhanceWorkers: 2}
   # (enhanceWorkers: walletPir.enhanceSplit.workers of that release; 0: no split).
   regions: []

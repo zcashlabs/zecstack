@@ -3,8 +3,8 @@
 Edit this file, not the JSON. `make dashboard` writes the JSON; a test checks that it matches.
 
 Dashboards (folder "Zecstack", linked to each other):
-  overview   Start here: one row per region, alerts, trends.
-  traffic    Wallet requests through Traefik, by region, service and status; failover.
+  overview   Start here: one row per area and per region, alerts, trends.
+  traffic    Wallet requests through Traefik, by area, region, service and status; failover.
   zakura     Zakura nodes: sync, peers, mempool, RPC from ztreamer, state database.
   ztreamer   ztreamer index: heights, pipeline and write times, containers.
   pir        Wallet PIR: readiness, memory, publisher heights.
@@ -26,21 +26,24 @@ FAILOVER = 'service=~".*-any-9067@.*"'
 
 # Metrics with a "region" label: zecstack jobs (one release per region) and the
 # node/kubelet jobs (node label zecstack-region). The $region variable filters them.
+# The optional "area" label (a group of regions, node label zecstack-area) works the
+# same way with $area. Its "All" value ".*" also matches series without the label.
 ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir|rpc|state|mempool|node|container)_[a-zA-Z0-9_]+)(\{[^}]*\})?')
 
 # Node -> region map from node-exporter targets. Traefik pods carry only "node".
-NODE_REGION = 'group by (node, region) (node_uname_info{region!=""})'
+NODE_REGION = 'group by (node, region, area) (node_uname_info{region!=""})'
+FILTER = 'region=~"$region",area=~"$area"'
 
 
 def regional(expr):
-    expr = expr.replace('{__name__=', '{region=~"$region",__name__=')
-    return ZECSTACK.sub(lambda m: m.group(1) + '{region=~"$region"' + (
+    expr = expr.replace('{__name__=', '{' + FILTER + ',__name__=')
+    return ZECSTACK.sub(lambda m: m.group(1) + '{' + FILTER + (
         "," + m.group(2)[1:] if m.group(2) else "}"), expr)
 
 
 def by_region(expr, labels="region"):
-    """Sum a Traefik rate by region of the node that received the request."""
-    return f"sum by ({labels}) ({expr} * on (node) group_left (region) {NODE_REGION})"
+    """Sum a Traefik rate by region (or area) of the node that received the request."""
+    return f"sum by ({labels}) ({expr} * on (node) group_left (region, area) {NODE_REGION})"
 
 
 def svc(expr):
@@ -52,9 +55,11 @@ def pod(expr):
     return f'label_replace({expr}, "pod", "$1", "instance", ".*pir-enhance-([a-z]+-[0-9]+)\\\\..*")'
 
 
-# Pod name "<release>-zecstack[-part]-N": region is the release (the default region label).
-def pod_region(expr):
-    return f'label_replace({expr}, "region", "$1", "pod", "(.+?)-zecstack(-.+)?-[0-9]+")'
+# kube-state-metrics series have namespace and pod, not region: join through the pod's node.
+# (The release name is not always the region name.)
+def pod_region(agg, expr, by="region"):
+    return (f"{agg} by ({by}) ({expr} * on (namespace, pod) group_left (node) "
+            f"max by (namespace, pod, node) (kube_pod_info) * on (node) group_left (region, area) {NODE_REGION})")
 
 
 def thresholds(*steps):
@@ -192,19 +197,15 @@ class Board:
 
     # ------------------------------------------------------------ output
     def json(self):
-        variables = [{
-            "name": "region", "label": "Region", "type": "query", "datasource": DS,
-            "query": {"query": 'label_values(up{region!=""}, region)', "refId": "region"},
-            "definition": 'label_values(up{region!=""}, region)', "refresh": 2, "sort": 1,
-            "multi": True, "includeAll": True, "allValue": ".*",
-            "current": {"text": "All", "value": "$__all"}}]
+        def var(name, label, q):
+            return {"name": name, "label": label, "type": "query", "datasource": DS,
+                    "query": {"query": q, "refId": name}, "definition": q, "refresh": 2, "sort": 1,
+                    "multi": True, "includeAll": True, "allValue": ".*",
+                    "current": {"text": "All", "value": "$__all"}}
+        variables = [var("area", "Area", 'label_values(up{area!=""}, area)'),
+                     var("region", "Region", 'label_values(up{region!="",area=~"$area"}, region)')]
         if self.node_var:
-            q = 'label_values(node_uname_info{region=~"$region"}, node)'
-            variables.append({
-                "name": "node", "label": "Node", "type": "query", "datasource": DS,
-                "query": {"query": q, "refId": "node"}, "definition": q, "refresh": 2, "sort": 1,
-                "multi": True, "includeAll": True, "allValue": ".*",
-                "current": {"text": "All", "value": "$__all"}})
+            variables.append(var("node", "Node", 'label_values(node_uname_info{region=~"$region",area=~"$area"}, node)'))
         return {"uid": self.uid, "title": self.title, "description": self.description,
                 "schemaVersion": 39, "version": 5,
                 "tags": ["zecstack"], "timezone": "browser", "refresh": "30s",
@@ -273,13 +274,37 @@ def pct(*steps):
 
 
 GRPC_BY_REGION = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])")
+GRPC_BY_AREA = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])", "area")
+READY_POD = 'kube_pod_status_ready{condition="true",pod=~".+-zecstack-0"}'
+RESTARTS = 'increase(kube_pod_container_status_restarts_total{pod=~".+-zecstack.*"}[24h])'
+HAS_AREA = 'area!=""'
+
+
+def p95(by):
+    return f"histogram_quantile(0.95, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', by + ', le')})"
 
 
 def overview():
     b = Board("overview", *BOARDS[0][1:])
+    b.row("Areas")
+    b.line([b.table("Areas", 24, 5, ["area"], [
+        (f"count by (area) (group by (area, region) (node_uname_info{{{HAS_AREA},{HAS_REGION}}}))", "Regions", "none"),
+        (pod_region("sum", READY_POD, "area"), "gRPC ready", "none"),
+        (GRPC_BY_AREA, "gRPC req/s", "reqps"),
+        (f"({by_region(f'rate(traefik_service_requests_total{{{FAILOVER}}}[5m])', 'area')} or 0 * {GRPC_BY_AREA}) / {GRPC_BY_AREA}",
+         "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
+        (p95("area"), "gRPC p95", "s"),
+        ("max by (area) (scalar(max(zcash_chain_verified_block_height)) - max by (area, region) (zcash_chain_verified_block_height))",
+         "Worst behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
+        (f"max by (area) ({cpu('area, region', HAS_AREA)})", "Max CPU", "percentunit", pct((None, "green"), (0.7, "orange"), (0.9, "red"))),
+        (f"max by (area) ({mem('area, region', HAS_AREA)})", "Max memory", "percentunit", pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
+    ], "One row per area (a group of regions, node label zecstack-area; for example one Cloudflare continent "
+       "load balancer). gRPC ready: number of regions in the area with a ready ztreamer. Max CPU and memory: "
+       "the busiest region of the area. Click an area to filter all dashboards by it.",
+        width=112, links={"area": ("Area", "/d/zecstack-overview?${__url_time_range}&var-area=${__value.raw}")})], h=5)
     b.row("Regions")
     b.line([b.table("Regions", 24, 7, ["region"], [
-        (f'max by (region) ({pod_region("max by (pod) (kube_pod_status_ready{condition=\"true\",pod=~\".+-zecstack-0\"})")})', "gRPC ready", "none",
+        (pod_region("max", READY_POD), "gRPC ready", "none",
          {"mappings": READY, "custom": {"cellOptions": {"type": "color-background"}}}),
         (HEIGHT, "Node height", "none"),
         (BEHIND_BEST, "Behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
@@ -292,7 +317,7 @@ def overview():
         (mem("region", HAS_REGION), "Memory", "percentunit", pct((None, "green"), (0.8, "orange"), (0.92, "red"))),
         (disk("region", HAS_REGION), "Disk", "percentunit", pct((None, "green"), (0.75, "orange"), (0.85, "red"))),
         (raid_missing("region", HAS_REGION), "RAID", "none", {"mappings": RAID, "custom": {"cellOptions": {"type": "color-background"}}}),
-        (f'sum by (region) ({pod_region("sum by (pod) (increase(kube_pod_container_status_restarts_total{pod=~\".+-zecstack.*\"}[24h]))")})',
+        (pod_region("sum", RESTARTS),
          "Restarts 24h", "none", pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 0}),
     ], "One row per region. gRPC ready is ztreamer readiness (freshness): when it is not ready, Traefik sends wallets "
        "to another region. Served by other region: share of gRPC requests on this region's node that went to another "
@@ -334,11 +359,13 @@ def overview():
 
     b.row("Trends")
     b.line([
-        b.series("gRPC requests by region", 12,
+        b.series("gRPC requests by area", 8, [(GRPC_BY_AREA, "{{area}}")],
+                 "Wallet gRPC requests per second by the area of the node that received them.", "reqps", stack=True),
+        b.series("gRPC requests by region", 8,
                  [(by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])"), "{{region}}")],
                  "Wallet gRPC requests per second by the region of the node that received them "
                  "(Cloudflare steering).", "reqps", stack=True),
-        b.series("Blocks behind the best region", 12, [(BEHIND_BEST, "{{region}}")],
+        b.series("Blocks behind the best region", 8, [(BEHIND_BEST, "{{region}}")],
                  "Highest verified height of all regions minus the height of each region. 0: in step.", "none"),
     ])
     return b
@@ -361,6 +388,17 @@ def traffic():
         b.stat("Open connections", 6, [('sum(traefik_open_connections{entrypoint="websecure"})', "")],
                "Open HTTPS client connections, all nodes.", graph="area"),
     ], h=4)
+    b.row("By area (node that received the request)")
+    b.line([
+        b.series("Requests by area", 8, [(by_region(REQS, "area"), "{{area}}")],
+                 "Wallet requests per second by the area of the receiving node.", "reqps", stack=True),
+        b.series("Served by another region, by area", 8,
+                 [(by_region(f"rate(traefik_service_requests_total{{{FAILOVER}}}[5m])", "area"), "{{area}}")],
+                 "gRPC requests that Traefik sent to another region's ztreamer, by area of the receiving node.",
+                 "reqps", stack=True),
+        b.series("Latency p95 by area", 8, [(p95("area"), "{{area}}")],
+                 "95th percentile of gRPC request time by area. Long block streams make it high.", "s"),
+    ])
     b.row("By region (node that received the request)")
     b.line([
         b.series("Requests by region", 12, [(by_region(REQS), "{{region}}")],
@@ -375,7 +413,7 @@ def traffic():
                  "Median gRPC request time. Buckets: 0.1, 0.3, 1.2, 5 s; values between are estimates. "
                  "Block streams count until the stream ends.", "s"),
         b.series("Latency p95 by region", 8,
-                 [(f"histogram_quantile(0.95, {by_region(f'rate(traefik_service_request_duration_seconds_bucket{{{GRPC}}}[5m])', 'region, le')})", "{{region}}")],
+                 [(p95("region"), "{{region}}")],
                  "95th percentile of gRPC request time. Long block streams make it high.", "s"),
         b.timeline("Local ztreamer reachable", 8,
                    [(f"min by (region) (traefik_service_server_up{{service=~\".*-local-9067@.*\"}} * on (node) group_left (region) {NODE_REGION})", "{{region}}")],

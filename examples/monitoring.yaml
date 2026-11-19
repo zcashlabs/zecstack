@@ -11,9 +11,12 @@ monitoring:
   enabled: true
   regions:
     # The region with PIR. enhanceWorkers: its walletPir.enhanceSplit.workers.
+    # region: the metrics label (default: release). area: a group of regions (optional).
     - release: eu
+      area: eu
       pir: {query: true, publisher: true, enhanceWorkers: 2}
     - release: ap
+      area: ap
   # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
   alerts:
     enabled: true

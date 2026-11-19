@@ -362,6 +362,26 @@ class MonitoringReleaseTests(unittest.TestCase):
         server = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "sentinel-prometheus-server")
         self.assertEqual(server["spec"]["template"]["spec"]["nodeSelector"], {"zecstack-role": "cp"})
 
+    def test_area_labels_on_targets_and_nodes(self):
+        result = render("monitoring.enabled=true", "monitoring.cluster.enabled=true", "area=eu",
+                        "prometheus.serviceAccounts.server.create=true",
+                        "prometheus.server.automountServiceAccountToken=true",
+                        "prometheus.prometheus-node-exporter.enabled=true",
+                        "monitoring.regions[0].release=sg", "monitoring.regions[0].region=sg",
+                        "monitoring.regions[0].area=ap", "monitoring.regions[1].release=lon")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-prometheus"))
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        labels = {t: c["labels"] for c in jobs["ztreamer"]["static_configs"] for t in c["targets"]}
+        self.assertEqual(labels["sg-zecstack-metrics:9999"], {"region": "sg", "area": "ap"})
+        self.assertEqual(labels["lon-zecstack-metrics:9999"], {"region": "lon"})
+        own = [v for k, v in labels.items() if k not in ("sg-zecstack-metrics:9999", "lon-zecstack-metrics:9999")]
+        self.assertEqual(own, [{"region": "zecstack", "area": "eu"}])
+        for job in ("node", "kubelet"):
+            self.assertIn({"source_labels": ["__meta_kubernetes_node_label_zecstack_area"], "target_label": "area"},
+                          jobs[job]["relabel_configs"])
+
     def test_bad_region_pir_settings_fail(self):
         self.assertNotEqual(render(defaults=True, files=["monitoring.yaml"],
                                    *["monitoring.regions[0].pir.enhanceWorkers=-1"]).returncode, 0)
@@ -537,7 +557,7 @@ class RegionTests(unittest.TestCase):
         for path in sorted((ROOT / "charts/zecstack/files/dashboards").glob("*.json")):
             dashboard = json.loads(path.read_text())
             names = [v["name"] for v in dashboard["templating"]["list"]]
-            self.assertEqual(names[0], "region", path.name)
+            self.assertEqual(names[:2], ["area", "region"], path.name)
             self.assertEqual(dashboard["uid"], "zecstack-" + path.stem)
             ids = [p["id"] for p in dashboard["panels"]]
             self.assertEqual(len(ids), len(set(ids)), path.name)
@@ -548,12 +568,13 @@ class RegionTests(unittest.TestCase):
                         # Zecstack, node-exporter and kubelet metrics carry "region";
                         # Traefik joins it through node_uname_info.
                         if re.search(r'(?<![\w"])(zcash|ztreamer|zakura|pir|node|container)_', expr):
-                            self.assertIn('region=~"$region"', expr)
+                            self.assertIn('region=~"$region",area=~"$area"', expr)
                         if "node" in names and re.search(r'(?<![\w"])(node_(cpu|disk|network)|container)_', expr):
                             self.assertIn('node=~"$node"', expr)
 
     def test_bad_region_settings_fail(self):
-        for bad in ("region=Fra", "monitoring.scrapedBy=Fra", "monitoring.regions[0].region=sgp",
+        for bad in ("region=Fra", "area=Eu", "monitoring.regions[0].release=sgp,monitoring.regions[0].area=E_U",
+                    "monitoring.scrapedBy=Fra", "monitoring.regions[0].region=sgp",
                     "monitoring.regions[0].release=sgp,monitoring.regions[0].mode=other",
                     "monitoring.regions[0].release=sgp,monitoring.regions[0].extra=1"):
             with self.subTest(bad=bad):

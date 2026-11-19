@@ -88,6 +88,8 @@ flowchart LR
 
 A release with only monitoring scrapes all region releases. Set `monitoring.scrapedBy` in each region release.
 
+Each metric has the label `region`. The optional label `area` groups regions, for example by continent. Set `region` and `area` for each item of `monitoring.regions`, and label each node with `zecstack-region` and `zecstack-area`. The dashboards have the variables Area and Region, and an Areas table.
+
 ```mermaid
 flowchart LR
   subgraph mon["Monitoring release"]
