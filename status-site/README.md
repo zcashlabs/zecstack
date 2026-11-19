@@ -10,7 +10,7 @@ No hosting is set up here. `site/` works on any static host.
 python3 -m http.server 8000 --directory status-site/site
 ```
 
-- <http://localhost:8000/>: sample data, all fine.
+- <http://localhost:8000/>: live data from the collector (run it first, see below). Empty days show "No data".
 - <http://localhost:8000/?data=data/mock-incident>: sample data with an outage, a failover and a lagging region.
 - <http://localhost:8000/?data=data/mock>: sample data with no problems. The sample history is invented (90 days); the page says "Sample data".
 
