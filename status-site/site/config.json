@@ -1,0 +1,9 @@
+{
+  "lwd_nodes": [
+    {"id": "ams", "kind": "lwd", "name": "AMS", "city": "Amsterdam", "lat": 52.37, "lon": 4.9},
+    {"id": "sgp", "kind": "lwd", "name": "SGP", "city": "Singapore", "lat": 1.35, "lon": 103.82},
+    {"id": "blr", "kind": "lwd", "name": "BLR", "city": "Bangalore", "lat": 12.97, "lon": 77.59},
+    {"id": "sfo", "kind": "lwd", "name": "SFO", "city": "San Francisco", "lat": 37.77, "lon": -122.42},
+    {"id": "nyc", "kind": "lwd", "name": "NYC", "city": "New York", "lat": 40.71, "lon": -74.01}
+  ]
+}

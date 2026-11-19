@@ -14,7 +14,7 @@
     return d && /^[a-z0-9][a-z0-9_\-/]*$/i.test(d) ? d.replace(/\/+$/, "") : "data";
   })();
 
-  const S = { status: null, history: null, error: "", loads: 0, mine: {}, mineRows: null, nearest: "", mineBusy: false, stale: false };
+  const S = { lwd: [], status: null, history: null, error: "", loads: 0, mine: {}, mineRows: null, nearest: "", mineBusy: false, stale: false };
   const small = matchMedia("(max-width:760px)");
 
   const WORD = { operational: "Operational", failover: "Failover", degraded: "Degraded", down: "Down", unknown: "Unknown" };
@@ -103,12 +103,34 @@
     if (!M || !s) return;
     const sm = small.matches, q = sm ? 22 : 12; // side of the marker square, in map units
     const pins = s.endpoints.filter((e) => e.kind === "region" && e.lat != null && e.lon != null).map((e) => { const [x, y] = project(M, e.lon, e.lat); return { e, x, y }; });
+    // lightwalletd nodes: static list from config.json, not checked. A dot that is on a region marker moves off it.
+    const r = sm ? 9 : 5, gap = q / 2 + r + (sm ? 5 : 3);
+    const spots = [];
+    const dots = S.lwd.filter((n) => n.lat != null && n.lon != null).map((n) => {
+      let [x, y] = project(M, n.lon, n.lat);
+      for (let pass = 0; pass < 2; pass++) {
+        for (const p of pins) {
+          const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
+          if (d >= gap) continue;
+          if (d < 1) x = p.x - gap; else { x = p.x + (dx / d) * gap; y = p.y + (dy / d) * gap; }
+        }
+      }
+      spots.push({ x, y });
+      // The name is on the right of the dot; above it on small screens and when a region marker is near on the right.
+      const under = sm && pins.some((p) => Math.abs(p.x - x) < 45 && p.y < y && y - p.y < 50); // a region marker is directly above
+      const above = sm || pins.some((p) => p.x > x && p.x - x < 60 && Math.abs(p.y - y) < 20);
+      const text = `${n.city} · lightwalletd node\nNot checked by this page`;
+      return `<g class="lwd" tabindex="0" role="img" data-tip="${esc(text)}" aria-label="${esc(text.replace("\n", ". "))}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        <circle r="${r}"/>${above ? `<text y="${under ? r + 26 : -(r + (sm ? 9 : 5))}" text-anchor="middle">` : `<text x="${r + 4}" y="3.5">`}${esc(n.name)}</text></g>`;
+    }).join("");
     const g = pins.map((p) => {
       // The label is on the right, as in the wallet-bench map; on the left when a second marker is near on the right.
-      const left = pins.some((o) => o !== p && o.x > p.x && o.x - p.x < (sm ? 110 : 90) && Math.abs(o.y - p.y) < 30);
+      const left = (sm ? pins : [...pins, ...spots]).some((o) => o !== p && o.x > p.x && o.x - p.x < (sm ? 60 : 90) && Math.abs(o.y - p.y) < 30);
       const bad = p.e.status !== "operational";
       const near = S.nearest === p.e.id;
-      const label = (sm ? p.e.id : p.e.label.split(",")[0]) + (bad && !sm ? ` · <tspan class="w">${word(p.e.status).toLowerCase()}</tspan>` : "") + (near && !sm ? ` · ${S.mine[p.e.id].ms} ms from you` : "");
+      // Fill is the server type. A problem shows as a ring and a word (small screens: a sign), not as colour alone.
+      const sign = p.e.status === "down" ? "×" : "!";
+      const label = (sm ? p.e.id : p.e.label.split(",")[0]) + (bad ? ` <tspan class="w">${sm ? sign : `· ${word(p.e.status).toLowerCase()}`}</tspan>` : "") + (near && !sm ? ` · ${S.mine[p.e.id].ms} ms from you` : "");
       return `<a class="pin c-${esc(p.e.status)}${near ? " near" : ""}" href="#r-${esc(p.e.id)}" data-pin="${esc(p.e.id)}" data-k="pin-${esc(p.e.id)}" aria-label="${esc(pinText(p.e).join(". "))}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">
         ${near ? `<circle class="near-ring" r="${q * 1.35}"/>` : ""}${bad ? `<rect class="ring" x="${-q / 2 - 4}" y="${-q / 2 - 4}" width="${q + 8}" height="${q + 8}"/>` : ""}<rect class="sq" x="${-q / 2}" y="${-q / 2}" width="${q}" height="${q}"/>
         <text x="${left ? -(q / 2 + (bad ? 9 : 5)) : q / 2 + (bad ? 9 : 5)}" y="${sm ? 9 : 4}" text-anchor="${left ? "end" : "start"}">${label}</text></a>`;
@@ -117,7 +139,7 @@
     const view = sm ? "150 30 870 420" : `0 0 ${M.width} ${M.height}`;
     box.className = `map${sm ? " small" : ""}`;
     box.innerHTML = `<svg viewBox="${view}" role="group" aria-label="World map of the regions. Each marker links to its row in the table.">
-      <path class="m-sphere" d="${M.sphere}"/><path class="m-grat" d="${M.graticule}"/><path class="m-land" d="${M.land}"/>${g}</svg>`;
+      <path class="m-sphere" d="${M.sphere}"/><path class="m-grat" d="${M.graticule}"/><path class="m-land" d="${M.land}"/>${dots}${g}</svg>`;
   }
 
   function showTip(anchor, text) {
@@ -441,9 +463,11 @@
   const map = $("map");
   const pinOf = (t) => (t.closest ? t.closest(".pin") : null);
   const pinTip = (a) => { const e = S.status.endpoints.find((x) => x.id === a.dataset.pin); if (e) showTip(a.querySelector(".sq"), pinText(e).join("\n")); };
-  map.addEventListener("pointerover", (ev) => { const a = pinOf(ev.target); if (a) pinTip(a); });
-  map.addEventListener("pointerout", (ev) => { const a = pinOf(ev.target); if (a && !a.contains(ev.relatedTarget)) hideTip(); });
-  map.addEventListener("focusin", (ev) => { const a = pinOf(ev.target); if (a) pinTip(a); });
+  const lwdOf = (t) => (t.closest ? t.closest(".lwd") : null);
+  const anyTip = (t) => { const a = pinOf(t), l = lwdOf(t); if (a) pinTip(a); else if (l) showTip(l.querySelector("circle"), l.dataset.tip); return a || l; };
+  map.addEventListener("pointerover", (ev) => { anyTip(ev.target); });
+  map.addEventListener("pointerout", (ev) => { const a = pinOf(ev.target) || lwdOf(ev.target); if (a && !a.contains(ev.relatedTarget)) hideTip(); });
+  map.addEventListener("focusin", (ev) => { anyTip(ev.target); });
   map.addEventListener("focusout", hideTip);
   small.addEventListener("change", renderMap);
 
@@ -470,6 +494,7 @@
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   themeLabel();
+  fetch("config.json").then((r) => (r.ok ? r.json() : {})).then((c) => { S.lwd = Array.isArray(c.lwd_nodes) ? c.lwd_nodes : []; renderMap(); }).catch(() => {});
   setInterval(tick, 1000);
   load();
 })();

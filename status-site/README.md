@@ -21,6 +21,7 @@ python3 -m http.server 8000 --directory status-site/site
 | `site/` | The page: `index.html`, `assets/` (CSS, JS, fonts, map), `data/`. No build step. |
 | `site/data/status.json`, `history.json` | The data that the page reads by default. The collector writes them; they are not checked in. History starts at the first check. |
 | `site/data/mock/`, `site/data/mock-incident/` | Sample data from `tools/make_mock.py`. Shown only with `?data=`. |
+| `site/config.json` | Static list of the lightwalletd (LWD) nodes for the map: name, city, position. The page shows them as blue dots. They are not checked and are not in the table, the uptime or the verdict. |
 | `collector/` | The collector (Go, standard library only) and `endpoints.json`, the list of endpoints. |
 | `schema/` | JSON Schema for `status.json`, `history.json` and the optional inside aggregate. |
 | `tools/make_mock.py` | Makes the sample data. |
@@ -94,6 +95,7 @@ Edit `collector/endpoints.json`. The page reads names, labels and map positions 
 - Light and dark mode: the system setting, or the Theme button.
 - "Check from my connection" runs only when you press the button. The browser then contacts the global name, each region, and two other operators for comparison (`zec.rocks`, `status.zec.global`). Each target gets the same test: one request to open the connection, then the median of three. No target sends CORS headers, thus the page sees only "answer" or "no answer", and the time. It is a round-trip test, not a sync speed test.
 - The Content-Security-Policy permits connections to `*.fastz.cash` and these two hosts only.
+- On the map, the fill shows the server type (green square: ztreamer region; blue dot: LWD node). A region with a problem gets an orange or red ring and a word in its label.
 - The map markers use the Equal Earth formula in `app.js` with the scale and translate that `make_map.mjs` wrote into `map.js`.
 - When `status.json` is older than 3 intervals + 60 s, the page says that the data is old and does not show a green verdict.
 

@@ -8,7 +8,9 @@
   color-scheme:dark;
   --bg:#171415;--panel:#211d1e;--rule:#363132;--land:#4a4445;
   --ink:#f4f4f4;--dim:#a8a4a5;--faint:#6f6a6b;
-  --ok:#199e70;--failover:#3987e5;--degraded:#ef7a45;--down:#f0605d;--none:#363132;
+  --ok:#199e70;--failover:#ef7a45;--degraded:#ef7a45;--down:#f0605d;--none:#363132;
+  /* Map fill is the server type, in the colours of the wallet-bench map. */
+  --zt:#199e70;--lwd:#3987e5;
   --display:"Sora",ui-sans-serif,system-ui,sans-serif;
   --sans:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -19,14 +21,14 @@
     color-scheme:light;
     --bg:#f6f5f3;--panel:#ffffff;--rule:#dcd8d5;--land:#bdb7b3;
     --ink:#231f20;--dim:#5d5859;--faint:#8d8889;
-    --ok:#117a57;--failover:#1b63c4;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
+    --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
   }
 }
 :root[data-theme=light]{
   color-scheme:light;
   --bg:#f6f5f3;--panel:#ffffff;--rule:#dcd8d5;--land:#bdb7b3;
   --ink:#231f20;--dim:#5d5859;--faint:#8d8889;
-  --ok:#117a57;--failover:#1b63c4;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
+  --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
 }
 
 *{box-sizing:border-box;margin:0}
@@ -64,7 +66,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.main.done{background:var(--ok);border-color:var(--ok);color:var(--bg)}
 
 .notice{margin-bottom:1rem;border-left:3px solid var(--degraded);background:var(--panel);padding:.6rem 1rem;font-size:.9rem;border-radius:var(--radius)}
-.notice.info{border-left-color:var(--failover)}
+.notice.info{border-left-color:var(--faint)}
 
 /* Verdict and map */
 .top{padding-top:clamp(.5rem,3vh,2rem)}
@@ -88,8 +90,20 @@ h1.s-unknown::before{color:var(--faint)}
 .m-grat{fill:none;stroke:var(--ink);stroke-opacity:.05}
 .m-land{fill:var(--panel);stroke:var(--land);stroke-width:.6}
 .pin{text-decoration:none;cursor:pointer}
-.pin rect.sq{fill:currentColor;stroke:var(--ink);stroke-width:1.5}
-.pin rect.ring{fill:none;stroke:currentColor;stroke-width:1.5}
+.pin rect.sq{fill:var(--zt);stroke:var(--ink);stroke-width:1.5}
+.pin rect.ring{fill:none;stroke:currentColor;stroke-width:2}
+.lwd circle{fill:var(--lwd);stroke:var(--bg);stroke-width:1.2}
+.lwd text{font:500 10.5px/1 var(--mono);fill:var(--dim);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.lwd:focus-visible{outline:none}
+.lwd:focus-visible circle,.lwd:hover circle{stroke:var(--ink);stroke-width:2}
+.map.small .lwd text{font-size:22px;stroke-width:6px}
+.map.small .lwd circle{stroke-width:2.5}
+.key{list-style:none;padding:0;margin-top:.75rem;display:flex;flex-wrap:wrap;gap:.35rem 1.5rem;font-size:.8125rem;color:var(--dim)}
+.key li{display:flex;align-items:center;gap:.5rem}
+.key svg{width:.9rem;height:.9rem;flex:none}
+.k-zt{fill:var(--zt);stroke:var(--ink);stroke-width:1.5}
+.k-lwd{fill:var(--lwd)}
+.k-ring{fill:none;stroke:var(--degraded);stroke-width:2}
 .pin text{font:500 12.5px/1 var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3.5px;stroke-linejoin:round}
 .pin text .w{fill:currentColor}
 .pin .near-ring{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3}
@@ -159,7 +173,7 @@ details table{margin-top:0}
 .bars{display:flex;gap:1px;height:1.25rem;border-radius:var(--radius);cursor:crosshair}
 .bars i{flex:1 1 0;min-width:0;background:var(--none);border-radius:1px}
 .bars i.on{outline:2px solid var(--ink);outline-offset:1px}
-.b-ok{background:var(--ok)!important}.b-failover{background:var(--failover)!important}.b-degraded{background:var(--degraded)!important}.b-down{background:var(--down)!important}.b-none{background:var(--none)!important}
+.b-ok{background:var(--ok)!important}.b-failover{background:color-mix(in srgb,var(--degraded) 50%,var(--bg))!important}.b-degraded{background:var(--degraded)!important}.b-down{background:var(--down)!important}.b-none{background:var(--none)!important}
 .legend{list-style:none;padding:0;margin-top:1rem;display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;font-size:.8rem;color:var(--dim)}
 .legend i{display:inline-block;width:.65rem;height:.65rem;border-radius:2px;margin-right:.45rem}
 .tip{position:absolute;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);font:.75rem/1.5 var(--mono);padding:.45rem .65rem;border-radius:var(--radius);max-width:18rem;white-space:pre-line}
