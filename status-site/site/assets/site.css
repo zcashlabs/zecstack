@@ -1,17 +1,18 @@
-/* Zcash Labs "Sealed" identity, as on the ztreamer site: monochrome UI, Zcash gold only
-   inside the mark. Dark is the brand's own scheme; light uses the same inks, reversed.
-   Status colours are the brand's chart colours plus one red. */
-@font-face{font-family:"Sora";font-weight:700 800;font-display:swap;src:url(fonts/Sora-Bold.woff2) format("woff2")}
+/* fastz.cash identity, from the brand board: black page, #141414 tiles, white ink,
+   Poppins headings set tight, the dot mark, the dot-to-line grid and the stream pattern.
+   Light reverses the inks, as on the board's white card. Status colours are unchanged. */
+@font-face{font-family:"Poppins";font-weight:400;font-display:swap;src:url(fonts/Poppins-Regular.woff2) format("woff2")}
+@font-face{font-family:"Poppins";font-weight:500;font-display:swap;src:url(fonts/Poppins-Medium.woff2) format("woff2")}
 @font-face{font-family:"JetBrains Mono";font-weight:400 500;font-display:swap;src:url(fonts/JetBrainsMono-Regular.woff2) format("woff2")}
 
 :root{
   color-scheme:dark;
-  --bg:#171415;--panel:#211d1e;--rule:#363132;--land:#4a4445;
-  --ink:#f4f4f4;--dim:#a8a4a5;--faint:#6f6a6b;
-  --ok:#199e70;--failover:#ef7a45;--degraded:#ef7a45;--down:#f0605d;--none:#363132;
+  --bg:#000000;--panel:#141414;--rule:#2a2a2a;--land:#3d3d3d;
+  --ink:#ffffff;--dim:#9d9d9d;--faint:#646363;
+  --ok:#199e70;--failover:#ef7a45;--degraded:#ef7a45;--down:#f0605d;--none:#2a2a2a;
   /* Map fill is the server type, in the colours of the wallet-bench map. */
   --zt:#199e70;--lwd:#3987e5;
-  --display:"Sora",ui-sans-serif,system-ui,sans-serif;
+  --display:"Poppins",ui-sans-serif,system-ui,sans-serif;
   --sans:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --radius:.25rem;
@@ -19,16 +20,16 @@
 @media (prefers-color-scheme:light){
   :root:not([data-theme=dark]){
     color-scheme:light;
-    --bg:#f6f5f3;--panel:#ffffff;--rule:#dcd8d5;--land:#bdb7b3;
-    --ink:#231f20;--dim:#5d5859;--faint:#8d8889;
-    --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
+    --bg:#ffffff;--panel:#f3f3f3;--rule:#e2e2e2;--land:#c4c4c4;
+    --ink:#18171a;--dim:#5b5b5f;--faint:#8e8e92;
+    --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#e2e2e2;
   }
 }
 :root[data-theme=light]{
   color-scheme:light;
-  --bg:#f6f5f3;--panel:#ffffff;--rule:#dcd8d5;--land:#bdb7b3;
-  --ink:#231f20;--dim:#5d5859;--faint:#8d8889;
-  --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#dcd8d5;
+  --bg:#ffffff;--panel:#f3f3f3;--rule:#e2e2e2;--land:#c4c4c4;
+  --ink:#18171a;--dim:#5b5b5f;--faint:#8e8e92;
+  --ok:#117a57;--failover:#b8470f;--degraded:#b8470f;--down:#c52b2b;--none:#e2e2e2;
 }
 
 *{box-sizing:border-box;margin:0}
@@ -49,15 +50,13 @@ code{font:.9em/1.4 var(--mono)}
 /* Header */
 header{display:flex;align-items:center;gap:1rem;padding:1.25rem 0}
 .brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;margin-right:auto}
-.brand b{font:700 1.05rem/1 var(--display);letter-spacing:-.01em}
-.mark-d{fill:none;stroke:var(--ink)}
-:root[data-theme=light] .mark-d{fill:var(--ink)}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .mark-d{fill:var(--ink)}}
+.brand svg{display:block;flex:none}
+.brand span{font-size:.8125rem;line-height:1;color:var(--dim);border-left:1px solid var(--rule);padding:.3rem 0 .3rem .65rem}
 .updated{font-size:.8125rem;color:var(--dim);font-variant-numeric:tabular-nums;text-align:right}
 .updated.late{color:var(--degraded)}
 
 button{font:inherit;color:inherit;cursor:pointer}
-.btn{border:1px solid var(--rule);border-radius:var(--radius);background:transparent;font-size:.8125rem;line-height:1;padding:0 .8rem;min-height:2.25rem;white-space:nowrap;color:var(--dim)}
+.btn{border:1px solid var(--rule);border-radius:999px;background:transparent;font-size:.8125rem;line-height:1;padding:0 .8rem;min-height:2.25rem;white-space:nowrap;color:var(--dim)}
 .btn:hover{border-color:var(--faint);color:var(--ink)}
 .btn[disabled]{opacity:.55;cursor:progress}
 .btn.done{color:var(--ok);border-color:var(--ok)}
@@ -69,15 +68,21 @@ button{font:inherit;color:inherit;cursor:pointer}
 .notice.info{border-left-color:var(--faint)}
 
 /* Verdict and map */
-.top{padding-top:clamp(.5rem,3vh,2rem)}
-h1{font:700 clamp(1.6rem,4vw,2.5rem)/1.15 var(--display);letter-spacing:-.025em;text-wrap:balance}
+.top{padding-top:clamp(.25rem,2vh,1rem)}
+/* The banner tile: dots that become a line grid, as on the board. Text hides the dots under it. */
+.hero{position:relative;overflow:hidden;background:var(--panel);border-radius:1.15rem;padding:clamp(1.5rem,5vw,3rem) clamp(1.25rem,4.5vw,3rem);min-height:clamp(10rem,24vw,14rem);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.hero .grid{position:absolute;inset:0;width:100%;height:100%;color:var(--ink)}
+.hero>:not(.grid){position:relative;background:var(--panel);box-shadow:0 0 0 .45rem var(--panel)}
+.g-d{fill:currentColor;fill-opacity:.3}
+.g-l{fill:none;stroke:currentColor;stroke-opacity:.36;stroke-width:1.2}
+h1{font:400 clamp(1.7rem,4.4vw,2.75rem)/1.12 var(--display);letter-spacing:-.055em;text-wrap:balance}
 h1::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;background:currentColor;margin-right:.4em;vertical-align:.08em}
 h1.s-operational::before{color:var(--ok)}
 h1.s-degraded::before{color:var(--failover)}
 h1.s-partial_outage::before{color:var(--degraded)}
 h1.s-major_outage::before,h1.s-stale::before{color:var(--down)}
 h1.s-unknown::before{color:var(--faint)}
-.lede{margin-top:.6rem;max-width:64ch;color:var(--dim)}
+.lede{margin-top:.9rem;max-width:64ch;color:var(--dim)}
 .issues{list-style:none;padding:0;margin-top:.9rem;display:grid;gap:.35rem;max-width:64ch}
 .issues:empty{display:none}
 .issues li{display:grid;grid-template-columns:1rem minmax(0,1fr);gap:.6rem;align-items:start;color:var(--dim)}
@@ -121,12 +126,12 @@ h1.s-unknown::before{color:var(--faint)}
 .map.small .pin rect.ring{stroke-width:3}
 
 /* Sections */
-section+section,.how{margin-top:3.5rem}
-h2{font:700 1.2rem/1.3 var(--display);letter-spacing:-.01em}
+section+section{margin-top:3.5rem}
+h2{font:500 1.3rem/1.3 var(--display);letter-spacing:-.045em}
 
-.primary{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin-top:1rem}
+.primary{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin-top:1rem;background:var(--panel);border-radius:1.15rem;padding:1.25rem 1.5rem}
 .primary small{flex:1 1 100%;color:var(--dim);font-size:.875rem}
-.copy{display:inline-grid;place-items:center;width:2.25rem;height:2.25rem;border:1px solid transparent;border-radius:var(--radius);background:transparent;color:var(--dim);padding:0;vertical-align:middle}
+.copy{display:inline-grid;place-items:center;width:2.25rem;height:2.25rem;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--dim);padding:0;vertical-align:middle}
 .copy:hover{border-color:var(--rule);color:var(--ink)}
 .copy svg{width:1rem;height:1rem}
 .copy.done{color:var(--ok)}
@@ -192,7 +197,7 @@ details table{margin-top:0}
 .card{position:absolute;z-index:31;width:17rem;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--rule);border-radius:.5rem;padding:.8rem .9rem;font-size:.875rem;box-shadow:0 8px 24px rgb(0 0 0/.28)}
 .card p{margin:0}
 .c-head{display:flex;justify-content:space-between;align-items:center;gap:.75rem}
-.c-head b{font:700 1rem/1.3 var(--display)}
+.c-head b{font:500 1rem/1.3 var(--display)}
 .c-host{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.1rem!important}
 .c-host code{color:var(--dim);font-size:.8125rem}
 .c-host .copy{margin-right:-.5rem}
@@ -217,15 +222,13 @@ details.more{border:0;margin-top:.25rem}
 details.more summary{color:var(--dim);font-size:.875rem;border-top:1px solid var(--rule)}
 .empty{color:var(--dim);margin-top:.5rem}
 
-.how{color:var(--dim);font-size:.875rem;max-width:80ch}
-.how code{color:var(--ink)}
 footer{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;padding:2rem 0 3rem;margin-top:2rem;font-size:.8125rem;color:var(--dim)}
 footer a{text-decoration:none}
 footer a:first-child{color:var(--ink);margin-right:auto}
 footer a:hover{color:var(--ink);text-decoration:underline}
 
 @media (max-width:760px){
-  section+section,.how{margin-top:2.75rem}
+  section+section{margin-top:2.75rem}
   .updated br{display:none}
   /* Each table row becomes two lines: name and status, then the numbers and Copy. */
   table,tbody,tr{display:block}
@@ -249,3 +252,13 @@ footer a:hover{color:var(--ink);text-decoration:underline}
 @media (hover:none){.copy{border-color:var(--rule)}}
 @media (forced-colors:active){.bars i{border:1px solid CanvasText}.b-none{border-style:dotted!important}}
 @media print{.btn,.skip{display:none}}
+
+/* Brand card: the board's white card over the stream pattern. Its colours are fixed in both themes. */
+.bc{margin-top:4rem;border-radius:.9rem;overflow:hidden;border:1px solid var(--rule)}
+.bc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;background:#fff;color:#18171a;padding:1.4rem 1.75rem 1.9rem}
+.bc-top p{font:400 clamp(1.35rem,3.6vw,2.2rem)/1.1 var(--display);letter-spacing:-.06em}
+.bc-top svg{flex:none;max-width:38%;height:auto}
+.bc-stream{height:clamp(8rem,22vw,13.5rem);background:#141414 url(stream.svg) 0 50%/1100px auto;animation:stream 80s linear infinite}
+@keyframes stream{to{background-position:-1100px 50%}}
+@media (prefers-reduced-motion:reduce){.bc-stream{animation:none}}
+@media (max-width:30rem){.brand span{display:none}}

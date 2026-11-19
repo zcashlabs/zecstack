@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fastz.cash status</title>
-<meta name="description" content="Live status of the fastz.cash Zcash wallet servers: seven regions, block height, latency, uptime and incidents. By Zcash Labs.">
+<meta name="description" content="Live status of the fastz.cash Zcash wallet servers: eight regions, block height, latency, uptime and incidents. By Zcash Labs.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.fastz.cash https://zec.rocks https://status.zec.global; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#171415">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/Sora-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/Poppins-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <script src="assets/theme.js"></script>
 </head>
@@ -26,11 +26,11 @@
   <symbol id="i-unknown" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></symbol>
   <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5v-.2c0-.7-.6-1.3-1.3-1.3H3.800c-.7 0-1.3.6-1.3 1.3v5.400c0 .7.6 1.3 1.300 1.300H4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.500l3.200 3.200L13 4.800" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-mark" viewBox="0 0 100 100"><polygon class="mark-d" points="50,3 97,50 50,97 3,50" stroke-width="7.5"/><polygon points="30,34 70,34 70,41.5 42,58.5 70,58.5 70,66 30,66 30,58.5 58,41.5 30,41.5" fill="#F4B728"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 307.02 70.15"><circle cx="5.01" cy="5.01" r="5.01" fill="currentColor"/><circle cx="5.01" cy="20.04" r="5.01" fill="currentColor"/><circle cx="19.04" cy="20.04" r="5.01" fill="currentColor"/><circle cx="33.07" cy="20.04" r="5.01" fill="currentColor"/><circle cx="47.10" cy="20.04" r="5.01" fill="currentColor"/><circle cx="5.01" cy="35.07" r="5.01" fill="#FF9A2E"/><circle cx="19.04" cy="35.07" r="5.01" fill="#FF9A2E"/><circle cx="33.07" cy="35.07" r="5.01" fill="#FF9A2E"/><circle cx="47.10" cy="35.07" r="5.01" fill="#FF9A2E"/><circle cx="5.01" cy="50.10" r="5.01" fill="currentColor"/><circle cx="19.04" cy="50.10" r="5.01" fill="currentColor"/><circle cx="33.07" cy="50.10" r="5.01" fill="currentColor"/><circle cx="47.10" cy="50.10" r="5.01" fill="currentColor"/><circle cx="47.10" cy="65.13" r="5.01" fill="currentColor"/><g transform="translate(73.04 51.57) scale(0.05004 -0.05004)" fill="currentColor"><path transform="translate(0 0)" d="M118 0V576Q118 649 160 690Q202 730 288 730Q308 730 320 728Q332 726 342 723V651Q335 653 322 655Q310 657 296 657Q252 657 231 635Q210 613 210 572V0ZM16 434V510H331V434Z"/><path transform="translate(358 0)" d="M391 0Q387 18 385 40Q383 63 383 97H378V340Q378 394 353 419Q327 445 272 445Q217 445 185 424Q152 402 148 362H59Q65 435 123 477Q181 520 275 520Q373 520 421 474Q469 429 469 338V97Q469 74 472 50Q475 27 480 0ZM215 -10Q137 -10 91 28Q44 67 44 133Q44 201 92 239Q139 277 228 292L401 321V251L243 226Q189 218 162 197Q135 177 135 139Q135 103 160 84Q185 65 233 65Q297 65 338 95Q378 124 378 171L392 98Q375 46 328 18Q282 -10 215 -10Z"/><path transform="translate(897 0)" d="M255 -10Q158 -10 100 34Q43 78 35 157H122Q128 111 163 86Q198 62 257 62Q309 62 337 81Q366 100 366 135Q366 159 350 177Q333 195 286 207L204 228Q130 246 94 283Q57 321 57 375Q57 442 108 481Q158 520 245 520Q331 520 384 480Q438 440 445 369H358Q351 407 322 428Q292 448 242 448Q195 448 169 431Q143 414 143 382Q143 357 162 340Q181 322 225 310L307 288Q379 270 416 230Q453 190 453 135Q453 66 400 28Q348 -10 255 -10Z"/><path transform="translate(1375 0)" d="M287 -9Q200 -9 160 31Q120 71 120 148V628L212 663V148Q212 106 233 87Q255 67 303 67Q322 67 336 70Q351 72 360 76V1Q350 -4 330 -7Q311 -9 287 -9ZM16 434V510H360V434Z"/><path transform="translate(1759 0)" d="M52 0V66L358 474L388 434H62V510H446V444L142 37L112 76H455V0Z"/><path transform="translate(2259 0)" d="M73 0V113H187V0Z"/><path transform="translate(2519 0)" d="M284 -10Q212 -10 156 24Q101 59 69 119Q37 180 37 257Q37 334 69 393Q101 452 156 486Q212 520 283 520Q341 520 388 498Q435 475 465 434Q496 393 504 339H418Q408 386 373 415Q338 444 285 444Q238 444 203 421Q169 398 150 355Q131 313 131 257Q131 200 150 157Q169 114 204 90Q239 66 286 66Q338 66 373 95Q409 124 419 171H505Q496 117 465 76Q433 35 387 12Q341 -10 284 -10Z"/><path transform="translate(3057 0)" d="M391 0Q387 18 385 40Q383 63 383 97H378V340Q378 394 353 419Q327 445 272 445Q217 445 185 424Q152 402 148 362H59Q65 435 123 477Q181 520 275 520Q373 520 421 474Q469 429 469 338V97Q469 74 472 50Q475 27 480 0ZM215 -10Q137 -10 91 28Q44 67 44 133Q44 201 92 239Q139 277 228 292L401 321V251L243 226Q189 218 162 197Q135 177 135 139Q135 103 160 84Q185 65 233 65Q297 65 338 95Q378 124 378 171L392 98Q375 46 328 18Q282 -10 215 -10Z"/><path transform="translate(3596 0)" d="M255 -10Q158 -10 100 34Q43 78 35 157H122Q128 111 163 86Q198 62 257 62Q309 62 337 81Q366 100 366 135Q366 159 350 177Q333 195 286 207L204 228Q130 246 94 283Q57 321 57 375Q57 442 108 481Q158 520 245 520Q331 520 384 480Q438 440 445 369H358Q351 407 322 428Q292 448 242 448Q195 448 169 431Q143 414 143 382Q143 357 162 340Q181 322 225 310L307 288Q379 270 416 230Q453 190 453 135Q453 66 400 28Q348 -10 255 -10Z"/><path transform="translate(4074 0)" d="M77 0V720H168V0ZM440 0V331Q440 386 412 414Q384 442 330 442Q283 442 246 421Q209 400 189 362Q168 325 168 276L155 397Q181 454 234 487Q287 520 355 520Q436 520 484 474Q532 428 532 353V0Z"/></g></symbol>
 </svg>
 
 <header class="wrap">
-  <a class="brand" href="./"><svg width="32" height="32" aria-hidden="true"><use href="#i-mark"/></svg><b>fastz status</b></a>
+  <a class="brand" href="./" aria-label="fastz.cash status"><svg width="131" height="30" aria-hidden="true"><use href="#i-logo"/></svg><span>status</span></a>
   <p class="updated" id="updated">Loading…</p>
   <button type="button" class="btn" id="theme" aria-label="Colour theme">Auto</button>
 </header>
@@ -40,9 +40,25 @@
   <div id="notices" aria-live="polite"></div>
 
   <section class="top" aria-labelledby="verdict">
-    <h1 id="verdict" class="s-unknown">Checking…</h1>
-    <p class="lede" id="verdict-detail">Reading the latest check.</p>
-    <ul class="issues" id="verdict-list"></ul>
+    <div class="hero">
+      <svg class="grid" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="g-dot" width="46" height="46" patternUnits="userSpaceOnUse"><circle class="g-d" cx="23" cy="23" r="1.3"/></pattern>
+          <pattern id="g-h" width="46" height="46" patternUnits="userSpaceOnUse"><path class="g-l" d="M0 23h17M29 23h17"/></pattern>
+          <pattern id="g-v" width="46" height="46" patternUnits="userSpaceOnUse"><path class="g-l" d="M23 0v17M23 29v17"/></pattern>
+          <linearGradient id="g-fh"><stop offset=".52" stop-color="#fff" stop-opacity="0"/><stop offset=".72" stop-color="#fff"/></linearGradient>
+          <linearGradient id="g-fv"><stop offset=".66" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff"/></linearGradient>
+          <mask id="g-mh"><rect width="100%" height="100%" fill="url(#g-fh)"/></mask>
+          <mask id="g-mv"><rect width="100%" height="100%" fill="url(#g-fv)"/></mask>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#g-dot)"/>
+        <rect width="100%" height="100%" fill="url(#g-h)" mask="url(#g-mh)"/>
+        <rect width="100%" height="100%" fill="url(#g-v)" mask="url(#g-mv)"/>
+      </svg>
+      <h1 id="verdict" class="s-unknown">Checking…</h1>
+      <p class="lede" id="verdict-detail">Reading the latest check.</p>
+      <ul class="issues" id="verdict-list"></ul>
+    </div>
     <div class="map" id="map"></div>
     <ul class="key" id="map-key" aria-label="Map legend">
       <li><svg viewBox="0 0 14 14" aria-hidden="true"><rect class="k-zt" x="2" y="2" width="10" height="10"/></svg>ztreamer region</li>
@@ -91,8 +107,17 @@
     <div id="incidents"></div>
   </section>
 
-  <p class="how" id="how"></p>
 </main>
+
+<aside class="wrap" aria-label="fastz.cash">
+  <div class="bc">
+    <div class="bc-top">
+      <p>Fast Zcash<br>Wallet Sync.<br>Wherever You Are.</p>
+      <svg width="140" height="32" aria-hidden="true"><use href="#i-logo"/></svg>
+    </div>
+    <div class="bc-stream"></div>
+  </div>
+</aside>
 
 <footer class="wrap">
   <a href="https://zcashlabs.com">A Zcash Labs project</a>

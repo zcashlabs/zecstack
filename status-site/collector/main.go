@@ -53,7 +53,7 @@ type Thresholds struct {
 	PIRLagBlocks   int64 `json:"pir_lag_blocks"`
 	SlowMS         int64 `json:"slow_ms"`
 	TimeoutSeconds int   `json:"timeout_seconds"`
-	ConfirmChecks  int   `json:"confirm_checks"`
+	ConfirmSeconds int   `json:"confirm_seconds"` // a problem shows only when it lasts this long
 	InsideMaxAgeS  int   `json:"inside_max_age_seconds"`
 }
 
@@ -90,6 +90,7 @@ type Status struct {
 	Schema          string     `json:"schema"`
 	GeneratedAt     string     `json:"generated_at"`
 	IntervalSeconds int        `json:"interval_seconds"`
+	ConfirmSeconds  int        `json:"confirm_seconds,omitempty"`
 	Mock            bool       `json:"mock,omitempty"`
 	Probe           Probe      `json:"probe"`
 	Overall         Overall    `json:"overall"`
@@ -129,6 +130,7 @@ type Endpoint struct {
 	Target
 	Status        string  `json:"status"` // operational | degraded | failover | down
 	Reason        string  `json:"reason"`
+	Pending       string  `json:"pending,omitempty"`  // status of the check, while the problem is shorter than confirm_seconds
 	HealthStatus  int     `json:"health_http_status"` // 200 ready, 503 local server not ready, 0 no answer
 	GRPCOK        bool    `json:"grpc_ok"`
 	Error         string  `json:"error,omitempty"`
@@ -169,6 +171,7 @@ type PIRStatus struct {
 	Description   string `json:"description"`
 	Status        string `json:"status"` // operational | degraded | down
 	Reason        string `json:"reason"`
+	Pending       string `json:"pending,omitempty"`
 	Ready         bool   `json:"ready"`
 	HTTPStatus    int    `json:"http_status"`
 	Height        *int64 `json:"height"`
@@ -218,7 +221,10 @@ type Update struct {
 type Run struct {
 	Bad      int    `json:"bad"` // consecutive checks that were not operational
 	BadSince string `json:"bad_since,omitempty"`
-	Incident string `json:"incident,omitempty"` // open automatic incident
+	// Checks of a problem that is not confirmed yet. They count as good until it is confirmed.
+	PendingDown     int    `json:"pending_down,omitempty"`
+	PendingDegraded int    `json:"pending_degraded,omitempty"`
+	Incident        string `json:"incident,omitempty"` // open automatic incident
 }
 
 // ---- Minimal protobuf reader ----
@@ -747,20 +753,37 @@ func loadHistory(path string, days int) History {
 
 type sample struct {
 	key, name, status, reason string
+	hide                      func() // show this component as operational
 }
 
-func samples(st Status) []sample {
+func samples(st *Status) []sample {
 	var out []sample
-	for _, e := range st.Endpoints {
-		out = append(out, sample{e.ID, e.Host, e.Status, e.Reason})
+	for i := range st.Endpoints {
+		e := &st.Endpoints[i]
+		out = append(out, sample{e.ID, e.Host, e.Status, e.Reason, func() {
+			if e.Kind == "region" && !e.GRPCOK {
+				st.Overall.RegionsServing++
+			}
+			if e.Kind == "region" && !(e.GRPCOK && e.HealthStatus == http.StatusOK) {
+				st.Overall.RegionsLocal++
+			}
+			e.Pending, e.Status, e.Reason = e.Status, "operational", "Serving"
+		}})
 	}
-	for _, p := range st.PIR.Products {
-		out = append(out, sample{"pir." + p.ID, "PIR: " + p.Label, p.Status, p.Reason})
+	for i := range st.PIR.Products {
+		p := &st.PIR.Products[i]
+		out = append(out, sample{"pir." + p.ID, "PIR: " + p.Label, p.Status, p.Reason, func() {
+			p.Pending, p.Status, p.Reason = p.Status, "operational", "Ready"
+		}})
 	}
 	return out
 }
 
-func updateHistory(h *History, st Status, confirm int, manual []Incident) {
+// updateHistory adds one check to the history. A problem counts only when it lasts for
+// `confirm` or longer: until then the component shows as operational in st, no incident
+// opens and the checks count as good. When the problem is confirmed, the incident starts
+// at the first bad check and those checks count as bad.
+func updateHistory(h *History, st *Status, confirm time.Duration, manual []Incident) {
 	now, _ := time.Parse(time.RFC3339, st.GeneratedAt)
 	today := now.Format("2006-01-02")
 	oldest := now.AddDate(0, 0, -(h.Days - 1)).Format("2006-01-02")
@@ -774,6 +797,7 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 		return nil
 	}
 	seen := map[string]bool{}
+	hidden := false
 
 	for _, s := range samples(st) {
 		seen[s.key] = true
@@ -782,14 +806,7 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 			days = append(days, Day{Date: today})
 		}
 		d := &days[len(days)-1]
-		d.Checks++
-		if s.status != "down" {
-			d.Up++
-		}
-		if s.status == "degraded" || s.status == "failover" {
-			d.Degraded++
-		}
-		for len(days) > 0 && days[0].Date < oldest {
+		for len(days) > 1 && days[0].Date < oldest {
 			days = days[1:]
 		}
 		h.Uptime[s.key] = days
@@ -800,7 +817,9 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 			h.State[s.key] = run
 		}
 		inc := find(run.Incident)
+		d.Checks++
 		if s.status == "operational" {
+			d.Up++
 			if inc != nil && inc.ResolvedAt == nil {
 				at := st.GeneratedAt
 				inc.ResolvedAt = &at
@@ -813,11 +832,33 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 			run.BadSince = st.GeneratedAt
 		}
 		run.Bad++
+		since, _ := time.Parse(time.RFC3339, run.BadSince)
+		if inc == nil && now.Sub(since) < confirm {
+			d.Up++
+			if s.status == "down" {
+				run.PendingDown++
+			} else {
+				run.PendingDegraded++
+			}
+			s.hide()
+			hidden = true
+			continue
+		}
+		if s.status != "down" {
+			d.Up++
+		}
+		if s.status == "degraded" || s.status == "failover" {
+			d.Degraded++
+		}
+		// Confirmed: the earlier checks of this problem were bad too. They go to this day.
+		d.Up -= min(run.PendingDown, d.Up)
+		d.Degraded += min(run.PendingDegraded, d.Up-d.Degraded)
+		run.PendingDown, run.PendingDegraded = 0, 0
 		kind, severity := s.status, "minor"
 		if s.status == "down" {
 			kind, severity = "outage", "major"
 		}
-		if inc == nil && run.Bad >= confirm {
+		if inc == nil {
 			id := fmt.Sprintf("auto-%s-%s", s.key, strings.NewReplacer("-", "", ":", "").Replace(run.BadSince))
 			h.Incidents = append(h.Incidents, Incident{
 				ID: id, Auto: true, Kind: kind, Severity: severity, Title: title(s.name, kind),
@@ -832,6 +873,10 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 			}
 			inc.Updates = append(inc.Updates, Update{st.GeneratedAt, s.reason + "."})
 		}
+	}
+	if hidden {
+		st.PIR.Status = pirStatus(st.PIR.Products)
+		st.Overall.Status = overall(*st)
 	}
 	for key := range h.State { // components that left the config
 		if !seen[key] {
@@ -857,12 +902,39 @@ func updateHistory(h *History, st Status, confirm int, manual []Incident) {
 	cutoff := stamp(now.AddDate(0, 0, -h.Days))
 	kept := h.Incidents[:0]
 	for _, inc := range h.Incidents {
+		if inc.Auto && inc.ResolvedAt != nil { // from before confirm_seconds: too short to show
+			a, _ := time.Parse(time.RFC3339, inc.StartedAt)
+			b, _ := time.Parse(time.RFC3339, *inc.ResolvedAt)
+			if b.Sub(a) < confirm {
+				continue
+			}
+		}
 		if inc.ResolvedAt == nil || *inc.ResolvedAt >= cutoff {
 			kept = append(kept, inc)
 		}
 	}
 	h.Incidents = kept
 	sort.SliceStable(h.Incidents, func(i, j int) bool { return h.Incidents[i].StartedAt > h.Incidents[j].StartedAt })
+}
+
+// pirStatus is the PIR status from the statuses that the page shows.
+func pirStatus(products []PIRStatus) string {
+	down, notOK := 0, 0
+	for _, p := range products {
+		if p.Status == "down" {
+			down++
+		}
+		if p.Status != "operational" {
+			notOK++
+		}
+	}
+	switch {
+	case len(products) > 0 && down == len(products):
+		return "down"
+	case notOK > 0:
+		return "degraded"
+	}
+	return "operational"
 }
 
 func title(name, kind string) string {
@@ -926,8 +998,8 @@ func loadConfig(path string) (Config, error) {
 	if cfg.Thresholds.TimeoutSeconds == 0 {
 		cfg.Thresholds.TimeoutSeconds = 8
 	}
-	if cfg.Thresholds.ConfirmChecks == 0 {
-		cfg.Thresholds.ConfirmChecks = 2
+	if cfg.Thresholds.ConfirmSeconds == 0 {
+		cfg.Thresholds.ConfirmSeconds = 300
 	}
 	if cfg.Thresholds.InsideMaxAgeS == 0 {
 		cfg.Thresholds.InsideMaxAgeS = 300
@@ -947,7 +1019,7 @@ func loadConfig(path string) (Config, error) {
 	return cfg, nil
 }
 
-func run(cfg Config, probe Probe, out, inside, incidents string) error {
+func run(cfg Config, probe Probe, out, inside, incidents, pushURL string) error {
 	st := collect(cfg, probe)
 	if inside != "" {
 		if err := mergeInside(&st, inside, time.Duration(cfg.Thresholds.InsideMaxAgeS)*time.Second); err != nil {
@@ -968,7 +1040,8 @@ func run(cfg Config, probe Probe, out, inside, incidents string) error {
 		return err
 	}
 	h := loadHistory(filepath.Join(out, "history.json"), cfg.HistoryDays)
-	updateHistory(&h, st, cfg.Thresholds.ConfirmChecks, manual)
+	st.ConfirmSeconds = cfg.Thresholds.ConfirmSeconds
+	updateHistory(&h, &st, time.Duration(cfg.Thresholds.ConfirmSeconds)*time.Second, manual)
 	if err := writeJSON(filepath.Join(out, "history.json"), h, false); err != nil {
 		return err
 	}
@@ -977,6 +1050,43 @@ func run(cfg Config, probe Probe, out, inside, incidents string) error {
 	}
 	log.Printf("%s: %d/%d regions serving, %d local, PIR %s", st.Overall.Status,
 		st.Overall.RegionsServing, st.Overall.RegionsTotal, st.Overall.RegionsLocal, st.PIR.Status)
+	if pushURL != "" {
+		for _, name := range []string{"status.json", "history.json"} {
+			if err := push(pushURL, os.Getenv(pushTokenEnv), filepath.Join(out, name)); err != nil {
+				return fmt.Errorf("push %s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+const pushTokenEnv = "STATUS_PUSH_TOKEN"
+
+// push sends one data file to the host of the page: PUT base/NAME with a bearer token.
+func push(base, token, path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	url := strings.TrimRight(base, "/") + "/" + filepath.Base(path)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
 	return nil
 }
 
@@ -988,6 +1098,7 @@ func main() {
 	name := flag.String("probe-name", "probe", "short name of this probe")
 	location := flag.String("probe-location", "", "where this probe runs, for the page")
 	loop := flag.Bool("loop", false, "run again after each interval")
+	pushURL := flag.String("push", "", "optional URL of the data directory on the host of the page; each file goes there with PUT and the token in "+pushTokenEnv)
 	flag.Parse()
 	log.SetFlags(log.LUTC | log.Ldate | log.Ltime)
 
@@ -997,7 +1108,7 @@ func main() {
 	}
 	probe := Probe{Name: *name, Location: *location}
 	for {
-		if err := run(cfg, probe, *out, *inside, *incidents); err != nil {
+		if err := run(cfg, probe, *out, *inside, *incidents, *pushURL); err != nil {
 			if !*loop {
 				log.Fatal(err)
 			}

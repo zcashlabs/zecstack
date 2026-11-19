@@ -2,7 +2,7 @@
 
 A public status page for the fastz.cash wallet servers. The page is static files. A small collector makes the data from outside.
 
-No hosting is set up here. `site/` works on any static host.
+The page is at <https://status.fastz.cash> (see "Hosting"). `site/` also works on any static host.
 
 ## See it now
 
@@ -59,7 +59,9 @@ One run makes approximately 40 small requests.
 
 Uptime counts a check as up when wallets get an answer (all statuses but `down`). Failover and lag are counted separately.
 
-The collector opens an incident after `confirm_checks` bad checks in sequence (default 2) and closes it at the first good check. To add an incident by hand (for example maintenance), write it in a JSON array in the format of `history.schema.json` and give the file with `-incidents`.
+A problem shows only when it lasts `confirm_seconds` or longer (default 300, that is 5 minutes). Until then the status stays `operational`, the checks count as good and `pending` in `status.json` has the status of the check. When the problem is confirmed, the checks from its start count as bad.
+
+The collector opens an incident when a problem is confirmed. The incident starts at the first bad check and closes at the first good check. Automatic incidents shorter than `confirm_seconds` are removed from the history. To add an incident by hand (for example maintenance), write it in a JSON array in the format of `history.schema.json` and give the file with `-incidents`.
 
 ### Inside aggregate (optional)
 
@@ -100,6 +102,29 @@ Edit `collector/endpoints.json`. The page reads names, labels and map positions 
 - The map markers use the Equal Earth formula in `app.js` with the scale and translate that `make_map.mjs` wrote into `map.js`.
 - When `status.json` is older than 3 intervals + 60 s, the page says that the data is old and does not show a green verdict.
 
+## Hosting
+
+- Page: Cloudflare Worker `fastz-status` with static assets (`worker/`, account Zcash Labs), custom domain `status.fastz.cash`. It serves `site/`. The two data files come from the D1 database `fastz-status` (table `files`, `worker/schema.sql`), not from `site/data/` (`site/.assetsignore`).
+- Collector: systemd service `fastz-status` on `zecstack-cp` (`deployments/ovh-nixos/hosts/zecstack-cp/default.nix`). Files in `/var/lib/fastz-status`: the binary, `endpoints.json`, `env` (`STATUS_PUSH_TOKEN=...`, mode 0600) and `data/` (history, keep it). After each check it sends the two files with `-push https://status.fastz.cash/data` (PUT, bearer token).
+- Token: Worker secret `PUSH_TOKEN`. Local copy: `~/.config/fastz/status-push.token`.
+
+Deploy the page (after a change in `site/` or `worker/`):
+
+```sh
+cd status-site/worker && npx wrangler deploy
+```
+
+Deploy the collector (after a change in `collector/`):
+
+```sh
+cd status-site/collector
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/fastz-status-collector .
+scp /tmp/fastz-status-collector endpoints.json root@zecstack-cp:/var/lib/fastz-status/
+ssh root@zecstack-cp systemctl restart fastz-status
+```
+
+Logs: `ssh root@zecstack-cp journalctl -u fastz-status -f`. If the collector stops, the page stays up and shows that the data is old.
+
 ## Brand
 
-The look is the Zcash Labs "Sealed" identity from the ztreamer site (`ztreamer/site/site.css`, `site/brand/`): the same colours, the mark, Sora for headings and JetBrains Mono for labels (from `ztreamer/scripts/fonts`, SIL Open Font License, made smaller to Latin characters). The body text uses the system font. Gold is only in the mark. The light mode and the status colours are new: the ztreamer site is dark only.
+The look is the fastz.cash brand board: the ztreamer dot mark in its colour variant (middle row `#FF9A2E`) with the "fastz.cash" wordmark (Instrument Sans, as paths), a black page with `#141414` tiles, Poppins for headings (set tight) and JetBrains Mono for labels (SIL Open Font License, made smaller to Latin characters). The body text uses the system font. The banner has the dot-to-line grid, and the card above the footer has the stream pattern (`assets/stream.svg`). The light mode and the status colours are not from the board.

@@ -364,11 +364,6 @@
   }
 
   function renderHow() {
-    const s = S.status;
-    const soft = [...new Set(s.endpoints.filter((e) => e.version).map((e) => `${(e.vendor || "server").toLowerCase()} ${e.version}${e.node ? ` on ${e.node.replace(/^\/|\/$/g, "").replace(":", " ")}` : ""}`))];
-    $("how").innerHTML = `Every ${esc(span(s.interval_seconds))}, a probe outside our network${s.probe && s.probe.location ? ` (${esc(s.probe.location)})` : ""} connects to each name as a wallet does: it asks for the latest block and reads <code>/health</code>.
-      It compares the block height with independent public Zcash servers. “Latency, probe” is the time for one request from the probe; yours is different.
-      ${soft.length ? `The servers run ${esc(soft.join(", "))}. ` : ""}This page sets no cookies. “Check from my connection” runs only when you press it: your browser then contacts the global name, each region, and two other operators (zec.rocks, status.zec.global) directly, and measures one round trip. It is not a sync speed test.`;
     $("link-status").href = `${dir}/status.json`;
     $("link-history").href = `${dir}/history.json`;
   }

@@ -36,7 +36,7 @@
         "required": ["id", "auto", "kind", "severity", "title", "affected", "started_at", "resolved_at", "updates"],
         "properties": {
           "id": {"type": "string"},
-          "auto": {"type": "boolean", "description": "True: the collector opened it after `confirm_checks` bad checks. False: an operator wrote it."},
+          "auto": {"type": "boolean", "description": "True: the collector opened it when a problem lasted `confirm_seconds`. False: an operator wrote it."},
           "kind": {"enum": ["outage", "failover", "degraded", "maintenance", "notice"]},
           "severity": {"enum": ["minor", "major", "maintenance"]},
           "title": {"type": "string"},
@@ -56,7 +56,7 @@
       "additionalProperties": {
         "type": "object",
         "required": ["bad"],
-        "properties": {"bad": {"type": "integer"}, "bad_since": {"type": "string"}, "incident": {"type": "string"}}
+        "properties": {"bad": {"type": "integer"}, "bad_since": {"type": "string"}, "incident": {"type": "string"}, "pending_down": {"type": "integer"}, "pending_degraded": {"type": "integer"}}
       }
     }
   },

@@ -1,0 +1,20 @@
+// The public status page: static files from ../site, data files from D1.
+// Deploy: npx wrangler deploy (in this directory). See ../README.md, "Hosting".
+{
+  "name": "fastz-status",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "account_id": "c9ddeae6b8d548f9a6ecc2564c0511c8",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "status.fastz.cash", "custom_domain": true }],
+  "assets": {
+    "directory": "../site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/data/status.json", "/data/history.json"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "fastz-status", "database_id": "ec8e5add-616c-4832-9c3d-d20a3ed32400" }
+  ],
+  "observability": { "enabled": true }
+}

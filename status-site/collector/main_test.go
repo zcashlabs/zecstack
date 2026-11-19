@@ -26,22 +26,42 @@ func snapshot(at time.Time, status string) Status {
 
 func TestIncidentLifecycle(t *testing.T) {
 	h := History{Schema: historySchema, Days: 90, Uptime: map[string][]Day{}, State: map[string]*Run{}}
-	at := time.Date(2026, 1, 1, 23, 58, 0, 0, time.UTC)
-	step := func(status string) {
-		updateHistory(&h, snapshot(at, status), 2, nil)
+	at := time.Date(2026, 1, 1, 23, 54, 0, 0, time.UTC)
+	step := func(status string) Status {
+		st := snapshot(at, status)
+		updateHistory(&h, &st, 5*time.Minute, nil)
 		at = at.Add(time.Minute)
+		return st
 	}
 
 	step("operational")
-	step("failover") // one bad check: no incident yet
-	if len(h.Incidents) != 0 {
-		t.Fatalf("incident after one bad check: %+v", h.Incidents)
+	// A problem of 4 minutes: no incident, the page shows operational, the checks count as good.
+	for i := 0; i < 4; i++ {
+		st := step("down")
+		if e := st.Endpoints[0]; e.Status != "operational" || e.Pending != "down" || st.Overall.Status != "operational" {
+			t.Fatalf("short problem shows: %+v, overall %s", e, st.Overall.Status)
+		}
 	}
-	step("failover") // second bad check, on the next UTC day
-	if len(h.Incidents) != 1 || h.Incidents[0].Kind != "failover" || h.Incidents[0].StartedAt != "2026-01-01T23:59:00Z" {
+	step("operational") // 23:59
+	if len(h.Incidents) != 0 || h.Uptime["de"][0] != (Day{"2026-01-01", 6, 6, 0}) {
+		t.Fatalf("short problem left a trace: %+v %+v", h.Incidents, h.Uptime["de"])
+	}
+
+	// A problem that lasts: 5 checks are pending, the 6th is 5 minutes after the first.
+	for i := 0; i < 5; i++ { // 00:00 to 00:04
+		step("failover")
+	}
+	if len(h.Incidents) != 0 {
+		t.Fatalf("incident before 5 minutes: %+v", h.Incidents)
+	}
+	st := step("failover") // 00:05
+	if len(h.Incidents) != 1 || h.Incidents[0].Kind != "failover" || h.Incidents[0].StartedAt != "2026-01-02T00:00:00Z" {
 		t.Fatalf("want one failover incident from the first bad check, got %+v", h.Incidents)
 	}
-	step("down") // gets worse: same incident
+	if e := st.Endpoints[0]; e.Status != "failover" || e.Pending != "" {
+		t.Fatalf("confirmed problem does not show: %+v", e)
+	}
+	step("down") // gets worse: same incident, shows at once
 	if len(h.Incidents) != 1 || h.Incidents[0].Kind != "outage" || h.Incidents[0].Severity != "major" {
 		t.Fatalf("want the incident to become an outage, got %+v", h.Incidents)
 	}
@@ -50,8 +70,9 @@ func TestIncidentLifecycle(t *testing.T) {
 		t.Fatalf("want the incident resolved, got %+v", h.Incidents[0])
 	}
 
+	// The pending checks count as bad from the moment of confirmation: 6 failover, 1 down, 1 good.
 	days := h.Uptime["de"]
-	if len(days) != 2 || days[0] != (Day{"2026-01-01", 2, 2, 1}) || days[1] != (Day{"2026-01-02", 3, 2, 1}) {
+	if len(days) != 2 || days[1] != (Day{"2026-01-02", 8, 7, 6}) {
 		t.Fatalf("day buckets: %+v", days)
 	}
 
@@ -63,13 +84,27 @@ func TestIncidentLifecycle(t *testing.T) {
 	}
 }
 
+func TestShortAutoIncidentIsRemoved(t *testing.T) {
+	h := History{Schema: historySchema, Days: 90, Uptime: map[string][]Day{}, State: map[string]*Run{}}
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	end := stamp(at.Add(3 * time.Minute))
+	h.Incidents = []Incident{{ID: "auto-de-old", Auto: true, Kind: "failover", StartedAt: stamp(at), ResolvedAt: &end}}
+	st := snapshot(at.Add(time.Hour), "operational")
+	updateHistory(&h, &st, 5*time.Minute, nil)
+	if len(h.Incidents) != 0 {
+		t.Fatalf("got %+v", h.Incidents)
+	}
+}
+
 func TestManualIncidentReplacesSameID(t *testing.T) {
 	h := History{Schema: historySchema, Days: 90, Uptime: map[string][]Day{}, State: map[string]*Run{}}
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	m := Incident{ID: "m1", Kind: "maintenance", Severity: "maintenance", Title: "First", StartedAt: stamp(at)}
-	updateHistory(&h, snapshot(at, "operational"), 2, []Incident{m})
+	st := snapshot(at, "operational")
+	updateHistory(&h, &st, 5*time.Minute, []Incident{m})
 	m.Title = "Second"
-	updateHistory(&h, snapshot(at.Add(time.Minute), "operational"), 2, []Incident{m})
+	st = snapshot(at.Add(time.Minute), "operational")
+	updateHistory(&h, &st, 5*time.Minute, []Incident{m})
 	if len(h.Incidents) != 1 || h.Incidents[0].Title != "Second" || h.Incidents[0].Auto {
 		t.Fatalf("got %+v", h.Incidents)
 	}

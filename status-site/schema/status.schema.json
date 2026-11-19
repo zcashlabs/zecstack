@@ -9,6 +9,7 @@
     "schema": {"const": "fastz-status/1"},
     "generated_at": {"$ref": "#/$defs/time", "description": "End of the check, UTC."},
     "interval_seconds": {"type": "integer", "minimum": 1, "description": "Time between checks. The page calls the data old after 3 intervals + 60 s."},
+    "confirm_seconds": {"type": "integer", "minimum": 0, "description": "A problem shows only when it lasts this long. Until then the status is operational and `pending` has the status of the check."},
     "mock": {"type": "boolean", "description": "True for sample data. The page shows a notice."},
     "probe": {
       "type": "object",
@@ -49,6 +50,7 @@
         "required": ["id", "kind", "host", "port", "label", "status", "reason", "health_http_status", "grpc_ok", "height", "behind_best", "behind_network", "connect_ms", "latency_ms", "checked_at"],
         "properties": {
           "id": {"type": "string", "description": "Key of this endpoint in history.json."},
+          "pending": {"enum": ["degraded", "failover", "down"], "description": "Status of the check, while the problem is shorter than `confirm_seconds`."},
           "kind": {"enum": ["global", "area", "region"]},
           "host": {"type": "string"},
           "port": {"type": "integer"},
@@ -102,6 +104,7 @@
             "required": ["id", "label", "description", "status", "reason", "ready", "http_status", "height", "behind_network", "latency_ms", "checked_at"],
             "properties": {
               "id": {"type": "string", "description": "History key is \"pir.\" + id."},
+              "pending": {"enum": ["degraded", "down"]},
               "label": {"type": "string"},
               "description": {"type": "string"},
               "status": {"enum": ["operational", "degraded", "down"]},
