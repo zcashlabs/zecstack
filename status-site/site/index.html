@@ -24,6 +24,8 @@
   <symbol id="i-degraded" viewBox="0 0 16 16"><path d="M8 1.2l7.3 13.1H.7z" fill="currentColor"/><path d="M8 6v4" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1" fill="var(--bg)"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="currentColor"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-unknown" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5v-.2c0-.7-.6-1.3-1.3-1.3H3.800c-.7 0-1.3.6-1.3 1.3v5.400c0 .7.6 1.3 1.300 1.300H4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.500l3.200 3.200L13 4.800" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mark" viewBox="0 0 100 100"><polygon class="mark-d" points="50,3 97,50 50,97 3,50" stroke-width="7.5"/><polygon points="30,34 70,34 70,41.5 42,58.5 70,58.5 70,66 30,66 30,58.5 58,41.5 30,41.5" fill="#F4B728"/></symbol>
 </svg>
 
@@ -44,21 +46,18 @@
     <div class="map" id="map"></div>
     <ul class="key" id="map-key" aria-label="Map legend">
       <li><svg viewBox="0 0 14 14" aria-hidden="true"><rect class="k-zt" x="2" y="2" width="10" height="10"/></svg>ztreamer region</li>
-      <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="k-lwd" cx="7" cy="7" r="5"/></svg>lightwalletd (LWD) node, not checked by this page</li>
-      <li><svg viewBox="0 0 18 18" aria-hidden="true"><rect class="k-ring" x="1" y="1" width="16" height="16"/><rect class="k-zt" x="4" y="4" width="10" height="10"/></svg>Ring: the region has a problem (orange) or is down (red)</li>
+      <li><svg viewBox="0 0 14 14" aria-hidden="true"><rect class="k-lwd" x="2" y="2" width="10" height="10"/></svg>lwd node</li>
     </ul>
   </section>
 
   <section aria-labelledby="h-use">
     <h2 id="h-use">Server for your wallet</h2>
     <div class="primary" id="primary"></div>
-    <p class="lede" id="use-lede"></p>
   </section>
 
   <section aria-labelledby="h-mine">
-    <h2 id="h-mine">Is it me or fastz?</h2>
-    <p class="lede">Press the button and your browser contacts the global name and each fastz region directly, and two other operators (zec.rocks and status.zec.global) for comparison. It measures if they answer and how long one round trip takes. It is not a sync speed test. Nothing runs until you press the button.</p>
-    <p class="mine"><button type="button" class="btn main" id="mine-run">Check from my connection</button></p>
+    <h2 id="h-mine">Which region is closest to me?</h2>
+    <p class="mine"><button type="button" class="btn main" id="mine-run" title="Runs only when you press it. Your browser then contacts each fastz region, zec.rocks and status.zec.global directly and measures one round trip. It is not a sync speed test.">Check from my connection</button></p>
     <p class="mine-verdict" id="mine-verdict" role="status"></p>
     <ol class="rank" id="mine-rank"></ol>
   </section>
@@ -105,6 +104,7 @@
 
 <div class="sr" id="live" role="status" aria-live="polite"></div>
 <div class="tip" id="tip" hidden></div>
+<div class="card" id="card" role="group" aria-label="Details of the marker" hidden></div>
 <script src="assets/map.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>

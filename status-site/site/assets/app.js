@@ -14,7 +14,7 @@
     return d && /^[a-z0-9][a-z0-9_\-/]*$/i.test(d) ? d.replace(/\/+$/, "") : "data";
   })();
 
-  const S = { lwd: [], status: null, history: null, error: "", loads: 0, mine: {}, mineRows: null, nearest: "", mineBusy: false, stale: false };
+  const S = { lwd: [], status: null, history: null, error: "", loads: 0, mine: {}, mineRows: null, mineBusy: false, stale: false };
   const small = matchMedia("(max-width:760px)");
 
   const WORD = { operational: "Operational", failover: "Failover", degraded: "Degraded", down: "Down", unknown: "Unknown" };
@@ -90,23 +90,58 @@
   }
 
   function pinText(e) {
-    const lines = [`${e.label} · ${e.host}`, word(e.status) + (e.status === "operational" ? "" : `: ${e.reason}`)];
-    if (e.height != null) lines.push(`Block ${num(e.height)}${e.behind_network ? `, ${plural(e.behind_network, "block")} behind` : e.behind_network === 0 ? ", in step" : ""}`);
-    if (e.latency_ms != null) lines.push(`Latency ${num(e.latency_ms)} ms from the probe`);
-    const m = S.mine[e.id];
-    if (m) lines.push(m.ok ? `${num(m.ms)} ms from you${S.nearest === e.id ? ": your nearest region" : ""}` : "No answer from you");
+    const lines = [`${e.label}, ${e.host}`, word(e.status) + (e.status === "operational" ? "" : `: ${e.reason}`)];
+    if (e.height != null) lines.push(`Block ${num(e.height)}${e.behind_network ? `, ${plural(e.behind_network, "block")} behind` : ""}`);
+    if (e.latency_ms != null) lines.push(`Round trip ${num(e.latency_ms)} ms from the probe`);
     return lines;
+  }
+
+  // Great-circle arc between two places, as projected points. The path breaks where it crosses the 180° meridian.
+  function arc(M, a, b, n) {
+    const R = Math.PI / 180, v = (p) => [Math.cos(p.lat * R) * Math.cos(p.lon * R), Math.cos(p.lat * R) * Math.sin(p.lon * R), Math.sin(p.lat * R)];
+    const A = v(a), B = v(b), w = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+    if (w < 1e-6) return "";
+    let d = "", last = null;
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, ka = Math.sin((1 - f) * w) / Math.sin(w), kb = Math.sin(f * w) / Math.sin(w);
+      const x = ka * A[0] + kb * B[0], y = ka * A[1] + kb * B[1], z = ka * A[2] + kb * B[2];
+      const lon = Math.atan2(y, x) / R, lat = Math.atan2(z, Math.hypot(x, y)) / R, [px, py] = project(M, lon, lat);
+      d += `${last === null || Math.abs(lon - last) > 180 ? "M" : "L"}${px.toFixed(1)},${py.toFixed(1)}`;
+      last = lon;
+    }
+    return d;
+  }
+  const km = (a, b) => { const R = Math.PI / 180, h = Math.sin(((b.lat - a.lat) * R) / 2) ** 2 + Math.cos(a.lat * R) * Math.cos(b.lat * R) * Math.sin(((b.lon - a.lon) * R) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+
+  // Lines on the map: the shortest network that joins all regions (minimum spanning tree by distance),
+  // and each lwd node to its nearest region. They show geography, not measured routes.
+  function links(regions, nodes) {
+    const out = [], done = [regions[0]], todo = regions.slice(1);
+    while (todo.length) {
+      let best = null;
+      for (const a of done) for (const b of todo) { const d = km(a, b); if (!best || d < best.d) best = { a, b, d }; }
+      out.push({ a: best.a, b: best.b, cls: "arc" });
+      done.push(best.b); todo.splice(todo.indexOf(best.b), 1);
+    }
+    for (const n of nodes) {
+      const near = regions.slice().sort((x, y) => km(n, x) - km(n, y))[0];
+      if (near && km(n, near) > 50) out.push({ a: n, b: near, cls: "arc faint" });
+    }
+    return out;
   }
 
   function renderMap() {
     const M = window.FASTZ_MAP, s = S.status, box = $("map");
     if (!M || !s) return;
+    hideCard();
     const sm = small.matches, q = sm ? 22 : 12; // side of the marker square, in map units
-    const pins = s.endpoints.filter((e) => e.kind === "region" && e.lat != null && e.lon != null).map((e) => { const [x, y] = project(M, e.lon, e.lat); return { e, x, y }; });
-    // lightwalletd nodes: static list from config.json, not checked. A dot that is on a region marker moves off it.
-    const r = sm ? 9 : 5, gap = q / 2 + r + (sm ? 5 : 3);
-    const spots = [];
-    const dots = S.lwd.filter((n) => n.lat != null && n.lon != null).map((n) => {
+    const regions = s.endpoints.filter((e) => e.kind === "region" && e.lat != null && e.lon != null);
+    const nodes = S.lwd.filter((n) => n.lat != null && n.lon != null);
+    const pins = regions.map((e) => { const [x, y] = project(M, e.lon, e.lat); return { e, x, y }; });
+    const sq = (cls) => `<rect class="${cls}" x="${-q / 2}" y="${-q / 2}" width="${q}" height="${q}"/>`;
+    // lwd nodes: static list from config.json. A square that is on a region marker moves off it.
+    const gap = q + (sm ? 5 : 3), spots = [];
+    const lwd = nodes.map((n) => {
       let [x, y] = project(M, n.lon, n.lat);
       for (let pass = 0; pass < 2; pass++) {
         for (const p of pins) {
@@ -116,31 +151,78 @@
         }
       }
       spots.push({ x, y });
-      // The name is on the right of the dot; above it on small screens and when a region marker is near on the right.
-      const under = sm && pins.some((p) => Math.abs(p.x - x) < 45 && p.y < y && y - p.y < 50); // a region marker is directly above
+      // The name is on the right; above on small screens and when a region marker is near on the right; below when one is directly above.
+      const under = sm && pins.some((p) => Math.abs(p.x - x) < 45 && p.y < y && y - p.y < 50);
       const above = sm || pins.some((p) => p.x > x && p.x - x < 60 && Math.abs(p.y - y) < 20);
-      const text = `${n.city} · lightwalletd node\nNot checked by this page`;
-      return `<g class="lwd" tabindex="0" role="img" data-tip="${esc(text)}" aria-label="${esc(text.replace("\n", ". "))}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-        <circle r="${r}"/>${above ? `<text y="${under ? r + 26 : -(r + (sm ? 9 : 5))}" text-anchor="middle">` : `<text x="${r + 4}" y="3.5">`}${esc(n.name)}</text></g>`;
+      return `<g class="lwd" tabindex="0" role="img" data-lwd="${esc(n.id)}" data-k="lwd-${esc(n.id)}" aria-label="${esc(`${n.name}, ${n.city}, lwd node`)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        ${sq("sq")}${above ? `<text y="${under ? q / 2 + (sm ? 24 : 13) : -(q / 2 + (sm ? 8 : 5))}" text-anchor="middle">` : `<text x="${q / 2 + 5}" y="3.5">`}${esc(n.name)}</text></g>`;
     }).join("");
     const g = pins.map((p) => {
       // The label is on the right, as in the wallet-bench map; on the left when a second marker is near on the right.
       const left = (sm ? pins : [...pins, ...spots]).some((o) => o !== p && o.x > p.x && o.x - p.x < (sm ? 60 : 90) && Math.abs(o.y - p.y) < 30);
       const bad = p.e.status !== "operational";
-      const near = S.nearest === p.e.id;
       // Fill is the server type. A problem shows as a ring and a word (small screens: a sign), not as colour alone.
       const sign = p.e.status === "down" ? "×" : "!";
-      const label = (sm ? p.e.id : p.e.label.split(",")[0]) + (bad ? ` <tspan class="w">${sm ? sign : `· ${word(p.e.status).toLowerCase()}`}</tspan>` : "") + (near && !sm ? ` · ${S.mine[p.e.id].ms} ms from you` : "");
-      return `<a class="pin c-${esc(p.e.status)}${near ? " near" : ""}" href="#r-${esc(p.e.id)}" data-pin="${esc(p.e.id)}" data-k="pin-${esc(p.e.id)}" aria-label="${esc(pinText(p.e).join(". "))}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">
-        ${near ? `<circle class="near-ring" r="${q * 1.35}"/>` : ""}${bad ? `<rect class="ring" x="${-q / 2 - 4}" y="${-q / 2 - 4}" width="${q + 8}" height="${q + 8}"/>` : ""}<rect class="sq" x="${-q / 2}" y="${-q / 2}" width="${q}" height="${q}"/>
+      const label = (sm ? p.e.id : p.e.label.split(",")[0]) + (bad ? ` <tspan class="w">${sm ? sign : `· ${word(p.e.status).toLowerCase()}`}</tspan>` : "");
+      return `<a class="pin c-${esc(p.e.status)}" href="#r-${esc(p.e.id)}" data-pin="${esc(p.e.id)}" data-k="pin-${esc(p.e.id)}" aria-label="${esc(pinText(p.e).join(". "))}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">
+        ${bad ? `<rect class="ring" x="${-q / 2 - 4}" y="${-q / 2 - 4}" width="${q + 8}" height="${q + 8}"/>` : ""}${sq("sq")}
         <text x="${left ? -(q / 2 + (bad ? 9 : 5)) : q / 2 + (bad ? 9 : 5)}" y="${sm ? 9 : 4}" text-anchor="${left ? "end" : "start"}">${label}</text></a>`;
     }).join("");
+    const arcs = regions.length > 1 ? links(regions, nodes).map((l) => `<path class="${l.cls}" d="${arc(M, l.a, l.b, 40)}"/>`).join("") : "";
     // Small screens: no Pacific margins and no Antarctica, for larger markers.
     const view = sm ? "150 30 870 420" : `0 0 ${M.width} ${M.height}`;
     box.className = `map${sm ? " small" : ""}`;
-    box.innerHTML = `<svg viewBox="${view}" role="group" aria-label="World map of the regions. Each marker links to its row in the table.">
-      <path class="m-sphere" d="${M.sphere}"/><path class="m-grat" d="${M.graticule}"/><path class="m-land" d="${M.land}"/>${dots}${g}</svg>`;
+    box.innerHTML = `<svg viewBox="${view}" role="group" aria-label="World map of the regions. Each green marker links to its row in the table.">
+      <path class="m-sphere" d="${M.sphere}"/><path class="m-grat" d="${M.graticule}"/><path class="m-land" d="${M.land}"/><g aria-hidden="true">${arcs}</g>${lwd}${g}</svg>`;
   }
+
+  // ---- Marker card ----
+  let cardFor = null;
+  function cardHTML(el) {
+    const s = S.status, H = S.history;
+    if (el.dataset.lwd) {
+      const n = S.lwd.find((x) => x.id === el.dataset.lwd);
+      return n ? `<p class="c-head"><b>${esc(n.name)}</b></p><p class="c-dim">${esc(n.city)} · lwd node</p>` : "";
+    }
+    const e = s.endpoints.find((x) => x.id === el.dataset.pin);
+    if (!e) return "";
+    const rows = [];
+    if (e.status !== "operational") rows.push(`<p class="c-dim">${esc(e.reason)}</p>`);
+    if (e.inside && e.inside.serving_for && e.inside.serving_for.length) {
+      rows.push(`<p class="c-dim">Answering for: ${e.inside.serving_for.map((id) => esc((s.endpoints.find((x) => x.id === id) || { label: id }).label)).join(", ")}</p>`);
+    }
+    const lag = e.behind_network == null ? e.behind_best : e.behind_network;
+    const facts = `<dl><div><dt>Block</dt><dd>${num(e.height)}${e.height == null ? "" : `<small>${lag ? `${num(lag)} behind` : "in step"}</small>`}</dd></div>
+      <div><dt>Round trip, probe</dt><dd>${e.latency_ms == null ? "—" : `${num(e.latency_ms)} ms`}</dd></div></dl>`;
+    // Last 14 days from history. A day without checks shows as no data.
+    let strip = "";
+    if (H) {
+      const end = Date.parse(H.generated_at.slice(0, 10) + "T00:00:00Z"), all = H.uptime[e.id] || [];
+      const byDate = Object.fromEntries(all.map((d) => [d.date, d]));
+      const last = Array.from({ length: 14 }, (_, i) => byDate[new Date(end - (13 - i) * 864e5).toISOString().slice(0, 10)]);
+      const have = last.filter((d) => d && d.checks), p = pct(have);
+      strip = `<div class="c-up"><div class="bars">${last.map((d) => `<i class="${dayInfo(d, s.interval_seconds).cls}"></i>`).join("")}</div>
+        <p class="c-dim">${p == null ? "No uptime data yet" : `${p}% up · last 14 days, ${have.length} with data`}</p></div>`;
+    }
+    return `<p class="c-head"><b>${esc(e.label)}</b>${st(e.status)}</p>
+      <p class="c-host"><code>${esc(addr(e))}</code>${copyBtn(e, "card-copy")}</p>${rows.join("")}${facts}${strip}`;
+  }
+
+  function showCard(el) {
+    const card = $("card"), html = cardHTML(el);
+    if (!html) return;
+    clearTimeout(cardTimer);
+    if (cardFor !== el) card.innerHTML = html;
+    cardFor = el;
+    card.hidden = false;
+    const r = el.querySelector(".sq").getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, vw = document.documentElement.clientWidth;
+    const below = r.top - h - 10 < 0;
+    card.style.left = `${Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) + scrollX}px`;
+    card.style.top = `${(below ? r.bottom + 10 : r.top - h - 10) + scrollY}px`;
+  }
+  let cardTimer = 0;
+  function hideCard() { clearTimeout(cardTimer); cardFor = null; const c = $("card"); if (c) c.hidden = true; }
+  const hideCardSoon = () => { clearTimeout(cardTimer); cardTimer = setTimeout(() => { if (!$("card").matches(":hover") && !$("card").querySelector(":focus-visible")) hideCard(); }, 180); };
 
   function showTip(anchor, text) {
     const tip = $("tip"), r = anchor.getBoundingClientRect();
@@ -154,16 +236,13 @@
 
   // ---- Server for your wallet ----
   const addr = (e) => `${e.host}:${e.port || 443}`;
-  const copyBtn = (e, cls) => `<button type="button" class="btn copy ${cls || ""}" data-copy="${esc(addr(e))}" data-k="copy-${esc(e.id)}" aria-label="Copy ${esc(addr(e))}">Copy</button>`;
+  const copyBtn = (e, cls) => `<button type="button" class="copy ${cls || ""}" data-copy="${esc(addr(e))}" data-k="${cls || "copy"}-${esc(e.id)}" aria-label="Copy ${esc(addr(e))}" title="Copy ${esc(addr(e))}"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>`;
 
   function renderNames() {
     const s = S.status, by = (k) => s.endpoints.filter((e) => e.kind === k);
     const g = by("global")[0], gOK = g && g.status !== "down";
     const best = gOK ? g : s.endpoints.find((e) => e.status === "operational") || g;
-    $("primary").innerHTML = best ? `<code>${esc(addr(best))}</code>${copyBtn(best, "main")}` : "";
-    $("use-lede").textContent = gOK
-      ? "Enter this name as the custom server in your wallet. It sends you to the nearest region that is ready, and moves you when a region fails. To stay in one continent or one region, use a name from “All names”."
-      : `The global name does not answer at this time.${best && best !== g ? ` Use ${best.label} for now, or a different name from “All names” that is operational.` : ""}`;
+    $("primary").innerHTML = best ? `<code>${esc(addr(best))}</code>${copyBtn(best, "big")}${gOK ? "" : `<small>The global name does not answer at this time. ${esc(best.label)} is operational.</small>`}` : "";
 
     const row = (e) => {
       const lag = e.behind_network == null ? e.behind_best : e.behind_network;
@@ -289,7 +368,7 @@
     const soft = [...new Set(s.endpoints.filter((e) => e.version).map((e) => `${(e.vendor || "server").toLowerCase()} ${e.version}${e.node ? ` on ${e.node.replace(/^\/|\/$/g, "").replace(":", " ")}` : ""}`))];
     $("how").innerHTML = `Every ${esc(span(s.interval_seconds))}, a probe outside our network${s.probe && s.probe.location ? ` (${esc(s.probe.location)})` : ""} connects to each name as a wallet does: it asks for the latest block and reads <code>/health</code>.
       It compares the block height with independent public Zcash servers. “Latency, probe” is the time for one request from the probe; yours is different.
-      ${soft.length ? `The servers run ${esc(soft.join(", "))}. ` : ""}This page sets no cookies. It contacts other hosts only when you press “Check from my connection”.`;
+      ${soft.length ? `The servers run ${esc(soft.join(", "))}. ` : ""}This page sets no cookies. “Check from my connection” runs only when you press it: your browser then contacts the global name, each region, and two other operators (zec.rocks, status.zec.global) directly, and measures one round trip. It is not a sync speed test.`;
     $("link-status").href = `${dir}/status.json`;
     $("link-history").href = `${dir}/history.json`;
   }
@@ -301,10 +380,12 @@
     const a = document.activeElement, key = a && a.dataset ? a.dataset.k : "";
     const openMore = !!document.querySelector("details.more[open]");
     S.stale = !s.mock && secs(s.generated_at) > 3 * s.interval_seconds + 60;
+    const cardKey = cardFor ? cardFor.dataset.k : "";
     hideTip();
     renderTop(); renderNames(); renderPIR(); renderUptime(); renderIncidents(); renderHow();
     if (openMore) { const d = document.querySelector("details.more"); if (d) d.open = true; }
     if (key) { const again = document.querySelector(`[data-k="${CSS.escape(key)}"]`); if (again) again.focus({ preventScroll: true }); }
+    if (cardKey && !key) { const m = document.querySelector(`[data-k="${CSS.escape(cardKey)}"]`); if (m && m.matches(":hover")) showCard(m); }
     tick();
   }
 
@@ -381,19 +462,16 @@
     const ours = rows.filter((r) => !r.other), others = rows.filter((r) => r.other);
     const ok = ours.filter((r) => r.ok), bad = ours.filter((r) => !r.ok), otherOK = others.filter((r) => r.ok);
     const probeFine = !S.stale && bad.some((r) => r.status !== "down");
-    if (ok.length === ours.length) {
-      const near = ok.filter((r) => r.kind === "region")[0];
-      return ["operational", `Your connection reaches fastz fine.${near ? ` Nearest region: ${near.label}, ${near.ms} ms.` : ""}`];
-    }
+    const near = ok.filter((r) => r.kind === "region")[0];
+    const closest = near ? `Closest region: ${near.label}, ${near.ms} ms.` : "";
+    if (ok.length === ours.length) return ["operational", closest];
     if (ok.length) {
-      return ["degraded", `Your connection reaches ${ok.length} of ${ours.length} fastz names. No answer from ${bad.map((r) => r.host).join(", ")}. ` +
-        (probeFine ? "Our probe gets answers from them, so the problem is probably on the path from your network." : "Our probe also has problems with them, so the problem is probably on our side.") + ` You can use ${ok[0].host}:${ok[0].port}.`];
+      return ["degraded", `${closest} No answer from ${bad.map((r) => r.host).join(", ")}: ${probeFine ? "our probe reaches them, so look at your network." : "our probe has the same problem."}`];
     }
     if (otherOK.length) {
-      return ["down", `You cannot reach any fastz name, but ${otherOK.map((r) => r.label).join(" and ")} ${otherOK.length === 1 ? "answers" : "answer"}. ` +
-        (probeFine ? "Our probe reaches fastz, so the problem is probably between you and us: look at your VPN, firewall or DNS filter." : "Our probe also has problems, so the problem is probably on our side.")];
+      return ["down", `No fastz name answers, but ${otherOK.map((r) => r.label).join(" and ")} ${otherOK.length === 1 ? "does" : "do"}. ${probeFine ? "Our probe reaches fastz: look at your VPN, firewall or DNS filter." : "Our probe has the same problem: it is probably on our side."}`];
     }
-    return ["down", "Nothing answers, also not the other operators. The problem is probably your connection."];
+    return ["down", "Nothing answers, also not the other operators: the problem is probably your connection."];
   }
 
   function renderMine() {
@@ -419,10 +497,8 @@
     // Fastest first; no answer last.
     S.mineRows = targets.map((t, i) => ({ ...t, ...res[i] })).sort((x, y) => (y.ok - x.ok) || (x.ms - y.ms));
     S.mine = Object.fromEntries(S.mineRows.map((r) => [r.id, r]));
-    const near = S.mineRows.find((r) => r.ok && r.kind === "region");
-    S.nearest = near ? near.id : "";
     S.mineBusy = false; btn.disabled = false; btn.textContent = "Check again";
-    renderMine(); renderMap();
+    renderMine();
   }
 
   // ---- Events ----
@@ -435,10 +511,11 @@
       document.body.append(ta); ta.select();
       try { document.execCommand("copy"); } finally { ta.remove(); btn.focus(); }
     }
+    const use = btn.querySelector("use");
     btn.classList.add("done");
-    btn.textContent = "Copied";
+    use.setAttribute("href", "#i-check");
     $("live").textContent = `Copied ${text}`;
-    setTimeout(() => { btn.classList.remove("done"); btn.textContent = "Copy"; }, 1600);
+    setTimeout(() => { btn.classList.remove("done"); use.setAttribute("href", "#i-copy"); }, 1600);
   }
 
   function themeLabel() {
@@ -459,16 +536,40 @@
     themeLabel();
   });
 
-  // Map markers: details on hover and on keyboard focus.
-  const map = $("map");
-  const pinOf = (t) => (t.closest ? t.closest(".pin") : null);
-  const pinTip = (a) => { const e = S.status.endpoints.find((x) => x.id === a.dataset.pin); if (e) showTip(a.querySelector(".sq"), pinText(e).join("\n")); };
-  const lwdOf = (t) => (t.closest ? t.closest(".lwd") : null);
-  const anyTip = (t) => { const a = pinOf(t), l = lwdOf(t); if (a) pinTip(a); else if (l) showTip(l.querySelector("circle"), l.dataset.tip); return a || l; };
-  map.addEventListener("pointerover", (ev) => { anyTip(ev.target); });
-  map.addEventListener("pointerout", (ev) => { const a = pinOf(ev.target) || lwdOf(ev.target); if (a && !a.contains(ev.relatedTarget)) hideTip(); });
-  map.addEventListener("focusin", (ev) => { anyTip(ev.target); });
-  map.addEventListener("focusout", hideTip);
+  // Map markers: a card on hover, on keyboard focus and on tap. Escape or blur closes it.
+  const map = $("map"), card = $("card");
+  const markOf = (t) => (t && t.closest ? t.closest(".pin, .lwd") : null);
+  let touch = false, wasOpen = false, passTab = false;
+  map.addEventListener("pointerover", (ev) => { const m = markOf(ev.target); if (m && ev.pointerType !== "touch") showCard(m); });
+  map.addEventListener("pointerout", (ev) => { const m = markOf(ev.target); if (m && !m.contains(ev.relatedTarget)) hideCardSoon(); });
+  map.addEventListener("pointerdown", (ev) => { touch = ev.pointerType === "touch"; wasOpen = !!cardFor && cardFor === markOf(ev.target); });
+  map.addEventListener("click", (ev) => {
+    const m = markOf(ev.target);
+    if (m && touch && !wasOpen) { ev.preventDefault(); showCard(m); } // first tap: card; second tap on a region: its table row
+  });
+  map.addEventListener("focusin", (ev) => { const m = markOf(ev.target); if (m) showCard(m); });
+  map.addEventListener("focusout", () => { passTab = false; hideCardSoon(); });
+  map.addEventListener("keydown", (ev) => {
+    const btn = card.querySelector(".copy");
+    if (ev.key === "Tab" && !ev.shiftKey && cardFor && btn && !passTab) { ev.preventDefault(); btn.focus(); } // Tab goes into the card
+  });
+  card.addEventListener("pointerleave", hideCardSoon);
+  card.addEventListener("focusout", hideCardSoon);
+  card.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab" || !cardFor) return;
+    ev.preventDefault(); // back to the marker; the next Tab goes on from there
+    const m = cardFor;
+    passTab = !ev.shiftKey;
+    m.focus();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || !cardFor) return;
+    const m = cardFor, inCard = card.contains(document.activeElement);
+    hideCard();
+    if (inCard) m.focus();
+  });
+  document.addEventListener("pointerdown", (ev) => { if (cardFor && !card.contains(ev.target) && !markOf(ev.target)) hideCard(); });
+  document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("paused", document.hidden));
   small.addEventListener("change", renderMap);
 
   const up = $("uptime");
