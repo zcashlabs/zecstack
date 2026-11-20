@@ -20,25 +20,29 @@ data:
             - targets: ["{{ include "prometheus.alertmanager.fullname" .Subcharts.prometheus }}:9093"]
     {{- end }}
     {{- $region := include "zecstack.region" . }}
+    {{- /* Target labels: region, and area when set. */}}
+    {{- $labels := dict "region" $region }}
+    {{- with .Values.area }}{{ $_ := set $labels "area" . }}{{ end }}
     {{- /* Backend targets of this release, then of each other region release
     in this namespace. */}}
     {{- $backends := list }}
     {{- if .Values.backend.enabled }}
-    {{- $backends = append $backends (dict "name" (include "zecstack.name" .) "region" $region "mode" .Values.mode) }}
+    {{- $backends = append $backends (dict "name" (include "zecstack.name" .) "labels" $labels "mode" .Values.mode) }}
     {{- end }}
     {{- /* PIR targets of this release, then of each region release with pir. */}}
     {{- $pirs := list }}
     {{- if or .Values.walletPir.query.enabled .Values.walletPir.publisher.enabled }}
-    {{- $pirs = append $pirs (dict "name" (include "zecstack.name" .) "region" $region
+    {{- $pirs = append $pirs (dict "name" (include "zecstack.name" .) "labels" $labels
           "query" .Values.walletPir.query.enabled "publisher" .Values.walletPir.publisher.enabled
           "workers" (ternary (int .Values.walletPir.enhanceSplit.workers) 0 (eq (include "zecstack.enhanceSplit" .) "true"))) }}
     {{- end }}
     {{- range .Values.monitoring.regions }}
     {{- $rname := printf "%s-zecstack" .release | trunc 40 | trimSuffix "-" }}
-    {{- $rregion := .region | default .release }}
-    {{- $backends = append $backends (dict "name" $rname "region" $rregion "mode" (.mode | default "remote")) }}
+    {{- $rlabels := dict "region" (.region | default .release) }}
+    {{- with .area }}{{ $_ := set $rlabels "area" . }}{{ end }}
+    {{- $backends = append $backends (dict "name" $rname "labels" $rlabels "mode" (.mode | default "remote")) }}
     {{- with .pir }}
-    {{- $pirs = append $pirs (dict "name" $rname "region" $rregion "query" (.query | default false)
+    {{- $pirs = append $pirs (dict "name" $rname "labels" $rlabels "query" (.query | default false)
           "publisher" (.publisher | default false) "workers" (int (.enhanceWorkers | default 0))) }}
     {{- end }}
     {{- end }}
@@ -51,7 +55,7 @@ data:
         static_configs:
           {{- range . }}
           - targets: ["{{ .name }}-metrics:9999"]
-            labels: {region: {{ .region }}}
+            labels: {{ toJson .labels }}
           {{- end }}
       {{- end }}
     {{- $queries := list }}{{ $splits := list }}{{ $publishers := list }}
@@ -65,7 +69,7 @@ data:
         static_configs:
           {{- range . }}
           - targets: ["{{ .name }}-pir-query-metrics:9191"]
-            labels: {region: {{ .region }}}
+            labels: {{ toJson .labels }}
           {{- end }}
     {{- end }}
     {{- with $splits }}
@@ -78,7 +82,7 @@ data:
               - "{{ $p.name }}-pir-enhance-{{ $r.role }}-{{ $i }}.{{ $p.name }}-pir-enhance-{{ $r.role }}:9191"
               {{- end }}
               {{- end }}
-            labels: {region: {{ $p.region }}}
+            labels: {{ toJson $p.labels }}
           {{- end }}
     {{- end }}
     {{- $cluster := .Values.monitoring.cluster.enabled }}
@@ -110,10 +114,11 @@ data:
         {{- end }}
     {{- end }}
     {{- if $cluster }}
-    {{- /* Node targets: InternalIP, node name and node label zecstack-region. */}}
+    {{- /* Node targets: InternalIP, node name, node labels zecstack-region and zecstack-area. */}}
     {{- $nodeLabels := list
           (dict "source_labels" (list "__meta_kubernetes_node_name") "target_label" "node")
-          (dict "source_labels" (list "__meta_kubernetes_node_label_zecstack_region") "target_label" "region") }}
+          (dict "source_labels" (list "__meta_kubernetes_node_label_zecstack_region") "target_label" "region")
+          (dict "source_labels" (list "__meta_kubernetes_node_label_zecstack_area") "target_label" "area") }}
     {{- if (index .Values.prometheus "prometheus-node-exporter").enabled }}
       - job_name: node
         kubernetes_sd_configs: [{role: node}]
@@ -155,7 +160,7 @@ data:
         static_configs:
           {{- range . }}
           - targets: ["{{ .name }}-pir-publisher-metrics:9190"]
-            labels: {region: {{ .region }}}
+            labels: {{ toJson .labels }}
           {{- end }}
     {{- end }}
     {{- $nodes := list }}
@@ -165,7 +170,7 @@ data:
         static_configs:
           {{- range . }}
           - targets: ["{{ .name }}-zakura-metrics:9999"]
-            labels: {region: {{ .region }}}
+            labels: {{ toJson .labels }}
           {{- end }}
     {{- end }}
   {{- if .Values.monitoring.alerts.enabled }}

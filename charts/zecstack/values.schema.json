@@ -73,6 +73,11 @@
       "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
       "maxLength": 63
     },
+    "area": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+      "maxLength": 63
+    },
     "network": {
       "enum": [
         "Mainnet",
@@ -374,6 +379,11 @@
                 "maxLength": 53
               },
               "region": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "maxLength": 63
+              },
+              "area": {
                 "type": "string",
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                 "maxLength": 63

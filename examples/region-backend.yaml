@@ -1,7 +1,7 @@
 # A backend region: Zakura and ztreamer on one node, PIR from the "eu" release.
 # Use with remote.yaml. One release per region, all in one namespace.
 #   helm install na charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml -f examples/region-backend.yaml
-# Label the node first: kubectl label node NODE zecstack-region=na
+# Label the node first: kubectl label node NODE zecstack-region=na zecstack-area=na
 # For another region, change the release name, host, region and node label.
 host: na.wallet.example.com
 # Shared name: GeoDNS sends it to the nearest healthy region.

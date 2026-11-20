@@ -3,7 +3,7 @@
 # (monitoring.yaml) scrapes it.
 #   helm install eu charts/zecstack -n zecstack -f values.yaml -f examples/remote.yaml \
 #     -f examples/wallet-pir.yaml -f examples/region-pir.yaml
-# Label the node first: kubectl label node NODE zecstack-region=eu
+# Label the node first: kubectl label node NODE zecstack-region=eu zecstack-area=eu
 host: eu.wallet.example.com
 # Shared name: GeoDNS sends it to the nearest healthy region.
 hosts: [rpc.wallet.example.com]
