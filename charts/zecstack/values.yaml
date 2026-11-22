@@ -11,11 +11,33 @@ network: Mainnet
 # for a release that runs only monitoring for the region releases.
 backend:
   enabled: true
-# direct: embedded Zakura; remote: separate Zakura StatefulSet.
+# direct: embedded Zakura; remote: separate Zakura StatefulSet, or the node of
+# another release (remote.node).
 mode: direct
 remote:
-  # Required in remote mode: signed snapshot base URL or replication peer host:port.
+  # Signed snapshot base URL, or replication peer host:port (a ztreamer gRPC
+  # listener, for example jp-zecstack:9067). Required in remote mode, except
+  # with remote.node.release: then the default is RELEASE-zecstack:9067.
   replicateFrom: ""
+  # Use the node of another release in this namespace. This release then runs
+  # no Zakura pod, volume or Service: ztreamer keeps only its index. The
+  # source release runs mode direct and lists this release in nodeRpc.clients.
+  node:
+    # Source release, for example jp. ztreamer reads RELEASE-zecstack-rpc.
+    release: ""
+    # Optional node JSON-RPC URL instead of the release Service. Credentials
+    # in the URL are visible in the pod spec. With url and no release, set
+    # replicateFrom.
+    url: ""
+
+# Direct mode: serve the JSON-RPC of the embedded Zakura to the ztreamer pods
+# of these releases in this namespace (releases with remote.node.release set to
+# this release). Adds the Service RELEASE-zecstack-rpc (ClusterIP, no Ingress).
+# Zakura then listens on all addresses without cookie authentication, with the
+# restricted method set; a NetworkPolicy admits only these ztreamer pods. The
+# admin RPC of the PIR publisher stays on loopback with the cookie.
+nodeRpc:
+  clients: []
 host: ""
 # More public names for this release, for example a shared name that GeoDNS
 # sends to several regions. One certificate covers host and hosts.
@@ -118,7 +140,13 @@ zakura:
 # Existing node data is retained. Snapshot archives must be rooted at state/vN/<network>.
 snapshot:
   enabled: false
-  # More than one connection requires aria2c in the selected snapshot image.
+  # true: download and extract in one pass (parallel range requests, SHA-256
+  # checked at the end). Peak disk: the node state only. An interrupted restore
+  # starts again from zero. false: download the full archive (resumable), check
+  # it, then extract. Peak disk: archive plus state.
+  stream: true
+  # Parallel HTTP range requests (stream: true; memory about 32 MiB each).
+  # stream: false with more than one connection requires aria2c in the image.
   connections: 1
   url: ""
   sha256: ""
@@ -156,7 +184,8 @@ monitoring:
     enabled: false
   # Other region releases in this namespace that this Prometheus scrapes
   # (ztreamer and Zakura). Each item: release (required), region (default:
-  # release), area (default: none), mode (default: remote), location (default:
+  # release), area (default: none), mode (default: remote; remote-external for
+  # a remote release with remote.node: no Zakura target), location (default:
   # none; the place of the region on the map, as the value `location`):
   #   location: {latitude: 1.35, longitude: 103.82}
   # and pir for a release with PIR:

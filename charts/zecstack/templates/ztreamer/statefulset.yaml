@@ -55,6 +55,24 @@ spec:
             {{- if eq .Values.mode "direct" }}
             - --zakura-config
             - /etc/zecstack/zakura.toml
+            {{- else if include "zecstack.externalNode" . }}
+            {{- $source := .Values.remote.node.release }}
+            {{- if eq $source .Release.Name }}
+            {{- fail "remote.node.release must name another release" }}
+            {{- end }}
+            - --remote-rpc
+            {{- if .Values.remote.node.url }}
+            - {{ .Values.remote.node.url | quote }}
+            {{- else }}
+            - {{ printf "http://%s-rpc:%s" (include "zecstack.releaseName" $source) (include "zecstack.rpcPort" .) | quote }}
+            {{- end }}
+            - --replicate-from
+            {{- if .Values.remote.replicateFrom }}
+            - {{ .Values.remote.replicateFrom | quote }}
+            {{- else }}
+            {{- /* host:port selects a replication peer; an http:// URL selects a snapshot. */}}
+            - {{ printf "%s:9067" (include "zecstack.releaseName" (required "Set remote.replicateFrom when remote.node has no release" $source)) | quote }}
+            {{- end }}
             {{- else }}
             - --remote-rpc
             - {{ printf "http://%s-zakura:%s" (include "zecstack.name" .) (include "zecstack.rpcPort" .) | quote }}
@@ -87,6 +105,11 @@ spec:
               containerPort: 9067
             - name: metrics
               containerPort: 9999
+            {{- if include "zecstack.nodeRpc" . }}
+            # Embedded Zakura JSON-RPC for the releases in nodeRpc.clients.
+            - name: rpc
+              containerPort: {{ include "zecstack.rpcPort" . }}
+            {{- end }}
           # The gRPC server starts after node sync and historical indexing.
           # No startup/liveness deadline: initial sync can take days.
           {{- if .Values.freshness.enabled }}

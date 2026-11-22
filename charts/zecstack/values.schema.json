@@ -197,6 +197,37 @@
       "properties": {
         "replicateFrom": {
           "type": "string"
+        },
+        "node": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "release": {
+              "type": "string",
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+              "maxLength": 53
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^(https?://[^\\s/]+(/[^\\s]*)?)?$"
+            }
+          }
+        }
+      }
+    },
+    "nodeRpc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clients"],
+      "properties": {
+        "clients": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "maxLength": 53
+          }
         }
       }
     },
@@ -286,10 +317,14 @@
         "url",
         "sha256",
         "image",
-        "connections"
+        "connections",
+        "stream"
       ],
       "properties": {
         "enabled": {
+          "type": "boolean"
+        },
+        "stream": {
           "type": "boolean"
         },
         "url": {
@@ -400,7 +435,8 @@
               "mode": {
                 "enum": [
                   "direct",
-                  "remote"
+                  "remote",
+                  "remote-external"
                 ]
               },
               "location": {
@@ -793,11 +829,43 @@
           "remote": {
             "properties": {
               "replicateFrom": {
-                "minLength": 1,
-                "pattern": "^(https?://[^\\s]+|[^\\s/:]+:[0-9]+)$"
+                "pattern": "^(https?://[^\\s]+|[^\\s/:]+:[0-9]+)?$"
               }
             }
           },
+          "nodeRpc": {
+            "properties": {
+              "clients": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {"const": "remote"},
+          "remote": {"properties": {"node": {"properties": {"release": {"maxLength": 0}}}}}
+        }
+      },
+      "then": {
+        "properties": {
+          "remote": {"properties": {"replicateFrom": {"minLength": 1}}}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {"const": "remote"},
+          "remote": {"properties": {"node": {"properties": {
+            "release": {"maxLength": 0}, "url": {"maxLength": 0}}}}}
+        }
+      },
+      "then": {
+        "properties": {
           "zakura": {
             "properties": {
               "image": {
@@ -809,6 +877,31 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["remote"],
+        "properties": {
+          "remote": {
+            "required": ["node"],
+            "properties": {
+              "node": {
+                "anyOf": [
+                  {"required": ["release"], "properties": {"release": {"minLength": 1}}},
+                  {"required": ["url"], "properties": {"url": {"minLength": 1}}}
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mode": {"const": "remote"},
+          "snapshot": {"properties": {"enabled": {"const": false}}},
+          "walletPir": {"properties": {"publisher": {"properties": {"enabled": {"const": false}}}}}
         }
       }
     },

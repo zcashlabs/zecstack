@@ -1,5 +1,5 @@
 {{- if .Values.backend.enabled }}
-{{- if eq .Values.mode "remote" }}
+{{- if include "zecstack.localZakura" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

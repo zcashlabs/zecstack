@@ -17,7 +17,21 @@ data:
     cache_dir = "{{ $root }}/{{ if .Values.zakura.storage.existingClaim }}state{{ else }}zakura{{ end }}"
     ephemeral = false
     storage_mode = "archive"
+    {{- if include "zecstack.nodeRpc" . }}
+
+    # The ztreamer pods of nodeRpc.clients read this node. No cookie: the
+    # cookie changes at each start. Without cookie auth, Zakura serves only
+    # its restricted method set here. The NetworkPolicy admits only the
+    # client ztreamer pods.
+    [rpc]
+    listen_addr = "0.0.0.0:{{ include "zecstack.rpcPort" . }}"
+    enable_cookie_auth = false
     {{- if .Values.walletPir.publisher.enabled }}
+    # The PIR publisher in this pod reads the admin RPC with the cookie.
+    admin_listen_addr = "127.0.0.1:8231"
+    cookie_dir = "/run/zakura-rpc"
+    {{- end }}
+    {{- else if .Values.walletPir.publisher.enabled }}
 
     # The PIR publisher in this pod reads the admin RPC with the cookie.
     # Both listeners are loopback only: no other pod reaches node RPC.

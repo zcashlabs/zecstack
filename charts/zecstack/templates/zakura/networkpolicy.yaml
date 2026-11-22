@@ -1,5 +1,5 @@
 {{- if .Values.backend.enabled }}
-{{- if eq .Values.mode "remote" }}
+{{- if include "zecstack.localZakura" . }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
