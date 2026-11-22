@@ -15,6 +15,8 @@ initContainers:
         value: {{ .ctx.Values.network | quote }}
       - name: SNAPSHOT_CONNECTIONS
         value: {{ .ctx.Values.snapshot.connections | quote }}
+      - name: SNAPSHOT_STREAM
+        value: {{ .ctx.Values.snapshot.stream | quote }}
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
