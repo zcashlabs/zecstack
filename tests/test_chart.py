@@ -217,6 +217,25 @@ class ChartTests(unittest.TestCase):
         init = next(d for d in docs if d and d["kind"] == "StatefulSet")["spec"]["template"]["spec"]["initContainers"][0]
         self.assertIn({"name": "SNAPSHOT_STREAM", "value": "false"}, init["env"])
 
+    def test_snapshot_memory_follows_connections(self):
+        def resources(*args):
+            result = render("snapshot.enabled=true", "snapshot.url=https://example.com/node.tar.zst",
+                            "snapshot.sha256=" + "a" * 64, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            sts = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "StatefulSet")
+            return sts["spec"]["template"]["spec"]["initContainers"][0]["resources"]
+        # 128 MiB + 16 MiB per connection; the limit adds 896 MiB of page cache.
+        for connections, request, limit in ((1, "144Mi", "1040Mi"), (6, "224Mi", "1120Mi"),
+                                            (16, "384Mi", "1280Mi")):
+            with self.subTest(connections=connections):
+                self.assertEqual(resources(f"snapshot.connections={connections}"),
+                                 {"requests": {"cpu": "1", "memory": request}, "limits": {"memory": limit}})
+        self.assertEqual(resources("snapshot.resources.requests.memory=512Mi", "snapshot.resources.limits.memory=2Gi"),
+                         {"requests": {"memory": "512Mi"}, "limits": {"memory": "2Gi"}})
+        for bad in ("snapshot.resources.limits.cpu=1", "snapshot.resources.other=1"):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(render(bad).returncode, 0)
+
     def test_bad_or_missing_settings_fail(self):
         self.assertNotEqual(render(defaults=True).returncode, 0)
         for setting in ("image.ref=", "host=", "network=Typo",

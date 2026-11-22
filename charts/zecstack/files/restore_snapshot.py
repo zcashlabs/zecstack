@@ -11,11 +11,18 @@ import time
 import urllib.error
 import urllib.request
 
-CHUNK = 8 * 1024 * 1024
+CHUNK = 1024 * 1024
 RESERVE = 10 * 1024**3
-# Streamed restore: the size of one HTTP range request. Memory holds at most
-# 2 * connections + 4 ranges (16 connections: about 576 MiB).
-RANGE = 16 * 1024 * 1024
+# Streamed restore: the size of one HTTP range request. The reader holds
+# window(connections) + 1 range buffers: 2 * RANGE (16 MiB) per connection.
+# Measured peak RSS (tests/test_restore_snapshot.py, MemoryTests): about
+# 100 MiB + 16 MiB per connection. The chart sets the memory limit from it.
+RANGE = 8 * 1024 * 1024
+
+
+def window(connections):
+    """Ranges fetched or in flight ahead of the reader."""
+    return 2 * connections + 2
 # The public snapshot CDN rejects Python's generic default user agent.
 USER_AGENT = "zecstack-snapshot/0.4"
 
@@ -161,16 +168,20 @@ class RangeStream:
 
     read() returns the bytes in order and adds them to the SHA-256. When the
     server ignores Range, one sequential GET reads the object.
+
+    Memory: the ranges use a fixed set of window + 1 buffers (fetched, in
+    flight, and the one in use). The buffers are used again: no allocation
+    per range, so freed memory cannot accumulate in the allocator.
     """
 
     def __init__(self, url, connections, size=None):
         size = size or RANGE
         self.url, self.size = url, size
         self.digest, self.done, self.total = hashlib.sha256(), 0, None
-        self.buffer, self.offset = b"", 0
+        self.current, self.view, self.offset = None, memoryview(b""), 0
         self.response, self.error, self.stopped = None, None, False
         self.ranges, self.results, self.next = [], {}, 0
-        self.window = 2 * connections + 2
+        self.window, self.free = window(connections), []
         self.condition, self.lock = threading.Condition(), threading.Lock()
         self.started = self.last = time.monotonic()
         response = self.open(0, size - 1)
@@ -184,10 +195,14 @@ class RangeStream:
             self.total = self.content_range(response, 0, size - 1)
             self.ranges = [(start, min(start + size, self.total) - 1)
                            for start in range(0, self.total, size)]
-            self.results[0] = self.body(response, *self.ranges[0])
+            self.results[0] = self.body(response, *self.ranges[0], self.buffer())
         self.pending = iter(range(1, len(self.ranges)))
         for _ in range(min(connections, len(self.ranges) - 1)):
             threading.Thread(target=self.worker, daemon=True).start()
+
+    def buffer(self):
+        with self.condition:
+            return self.free.pop() if self.free else bytearray(self.size)
 
     def open(self, start, end):
         request = urllib.request.Request(self.url, headers={
@@ -212,17 +227,18 @@ class RangeStream:
         return total
 
     @staticmethod
-    def body(response, start, end):
-        data = bytearray(end - start + 1)
-        view, filled = memoryview(data), 0
-        while filled < len(data):
+    def body(response, start, end, buffer):
+        """Read the range into buffer. Return (buffer, length)."""
+        length = end - start + 1
+        view, filled = memoryview(buffer)[:length], 0
+        while filled < length:
             count = response.readinto(view[filled:])
             if not count:
                 raise RuntimeError(f"Incomplete range {start}-{end}")
             filled += count
-        return data
+        return buffer, length
 
-    def fetch(self, start, end):
+    def fetch(self, start, end, buffer):
         for attempt in range(1, 6):
             if self.stopped:
                 return None
@@ -231,7 +247,7 @@ class RangeStream:
                     if response.status != 206:
                         raise RuntimeError("Server stopped answering range requests")
                     self.content_range(response, start, end)
-                    return self.body(response, start, end)
+                    return self.body(response, start, end, buffer)
             except (OSError, RuntimeError) as error:
                 if attempt == 5:
                     raise
@@ -249,7 +265,7 @@ class RangeStream:
                     self.condition.wait_for(lambda: self.stopped or index < self.next + self.window)
                     if self.stopped:
                         return
-                data = self.fetch(*self.ranges[index])
+                data = self.fetch(*self.ranges[index], self.buffer())
                 with self.condition:
                     if data is None or self.stopped:
                         return
@@ -263,22 +279,25 @@ class RangeStream:
     def refill(self):
         """Take the next bytes in order. Return False at the end of the object."""
         if self.response is not None:
-            data = self.response.read(self.size)
+            self.view = memoryview(self.response.read(self.size))
         elif self.next == len(self.ranges):
-            data = b""
+            self.view = memoryview(b"")
         else:
             with self.condition:
                 self.condition.wait_for(lambda: self.error or self.next in self.results)
                 if self.next not in self.results:
                     raise RuntimeError(f"Snapshot download failed: {self.error}")
-                data = self.results.pop(self.next)
+                if self.current is not None:
+                    self.free.append(self.current)
+                self.current, length = self.results.pop(self.next)
+                self.view = memoryview(self.current)[:length]
                 self.next += 1
                 self.condition.notify_all()
-        if not data:
+        self.offset = 0
+        if not self.view:
             return False
-        self.digest.update(data)
-        self.done += len(data)
-        self.buffer, self.offset = data, 0
+        self.digest.update(self.view)
+        self.done += len(self.view)
         if time.monotonic() - self.last >= 30:
             self.last = time.monotonic()
             rate = self.done / (self.last - self.started) / 1024**2
@@ -287,11 +306,12 @@ class RangeStream:
         return True
 
     def read(self, size=-1):
-        if self.offset == len(self.buffer) and not self.refill():
+        if self.offset == len(self.view) and not self.refill():
             return b""
         if size is None or size < 0:
-            size = len(self.buffer) - self.offset
-        data = self.buffer[self.offset:self.offset + size]
+            size = len(self.view) - self.offset
+        # A copy: the buffer is used again for a later range.
+        data = bytes(self.view[self.offset:self.offset + size])
         self.offset += len(data)
         return data
 
@@ -299,7 +319,6 @@ class RangeStream:
         """Read the bytes after the end of the tar stream. Return the SHA-256."""
         while self.refill():
             pass
-        self.buffer, self.offset = b"", 0
         if self.total is not None and self.done != self.total:
             raise RuntimeError("Incomplete download")
         return self.digest.hexdigest()
@@ -308,6 +327,8 @@ class RangeStream:
         with self.condition:
             self.stopped = True
             self.results.clear()
+            self.free.clear()
+            self.current, self.view = None, memoryview(b"")
             self.condition.notify_all()
         if self.response is not None:
             self.response.close()

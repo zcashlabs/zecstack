@@ -23,11 +23,19 @@ initContainers:
       capabilities:
         drop: [ALL]
     resources:
+      {{- with .ctx.Values.snapshot.resources }}
+      {{- toYaml . | nindent 6 }}
+      {{- else }}
+      {{- /* Peak RSS: 128 MiB + 16 MiB per connection (measured, see
+      files/restore_snapshot.py). The limit adds 896 MiB for the page cache of
+      the extracted files, which the cgroup counts. */}}
+      {{- $rss := add 128 (mul 16 (int .ctx.Values.snapshot.connections)) }}
       requests:
         cpu: "1"
-        memory: 256Mi
+        memory: {{ printf "%dMi" $rss }}
       limits:
-        memory: 1Gi
+        memory: {{ printf "%dMi" (add $rss 896) }}
+      {{- end }}
     volumeMounts:
       - name: {{ .volume | default "data" }}
         mountPath: /data

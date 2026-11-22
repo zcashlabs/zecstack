@@ -2,7 +2,7 @@ apiVersion: v2
 name: zecstack
 description: Ztreamer with embedded or separate Zakura, TLS via Traefik and cert-manager.
 type: application
-version: 0.23.0
+version: 0.23.1
 kubeVersion: ">=1.28.0-0"
 dependencies:
   - name: prometheus

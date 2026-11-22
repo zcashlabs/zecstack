@@ -141,6 +141,8 @@ Node RPC of the source has no authentication. Zakura makes a new RPC cookie at e
 
 `snapshot.enabled` restores a Zakura archive into an empty node volume in an init container. Existing node data is never replaced.
 
-With `snapshot.stream: true` (default), the init container downloads the archive with `snapshot.connections` parallel range requests and extracts it in the same pass. It checks the SHA-256 at the end. On a mismatch, it removes the staged data and fails. Peak disk: the node state only. Memory: about 32 MiB for each connection. An interrupted restore starts again from zero. Use 8 to 12 connections for a fast CDN.
+With `snapshot.stream: true` (default), the init container downloads the archive with `snapshot.connections` parallel range requests and extracts it in the same pass. It checks the SHA-256 at the end. On a mismatch, it removes the staged data and fails. Peak disk: the node state only. An interrupted restore starts again from zero. Use 6 to 12 connections for a fast CDN.
+
+Memory: the restore holds 2 ranges of 8 MiB for each connection. Measured peak RSS: 72 MiB at 1 connection, 152 MiB at 6, 314 MiB at 16 (`MemoryTests` in `tests/test_restore_snapshot.py`). The cgroup also counts the page cache of the extracted files. When `snapshot.resources` is empty, the chart sets the request to 128 MiB + 16 MiB per connection and the limit to that plus 896 MiB. If you set `snapshot.resources`, keep `limits.memory` at least that large.
 
 With `snapshot.stream: false`, the init container downloads the full archive, checks it, then extracts it. An interrupted download continues. Peak disk: the archive and the state.

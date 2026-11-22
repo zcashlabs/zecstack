@@ -361,5 +361,71 @@ class StreamRestoreTests(unittest.TestCase):
         self.assertFalse((self.cache / "state").exists())
 
 
+# Runs one streamed restore in a new process and prints its peak RSS (VmHWM) in MiB.
+CHILD = """
+import functools, importlib.util, re, ssl, sys, urllib.request
+from pathlib import Path
+script, url, sha, cache, ca, connections = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("restore_snapshot", script)
+restore = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(restore)
+restore.urllib.request.urlopen = functools.partial(
+    urllib.request.urlopen, context=ssl.create_default_context(cafile=ca))
+restore.log = lambda message: None
+restore.restore(Path(cache), url, sha, "Mainnet", reserve=0, connections=int(connections), stream=True)
+print(int(re.search(r"VmHWM:\\s+(\\d+)", Path("/proc/self/status").read_text())[1]) // 1024)
+"""
+
+
+@unittest.skipUnless(Path("/proc/self/status").exists(), "needs Linux /proc")
+class MemoryTests(unittest.TestCase):
+    """Peak memory of a streamed restore at 1, 6 and 16 connections.
+
+    The archive (about 320 MiB, incompressible like RocksDB files) is larger
+    than the read-ahead at 16 connections, so the buffers fill up.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        StreamRestoreTests.setUpClass.__func__(cls)
+        cls.temp = tempfile.TemporaryDirectory()
+        archive = Path(cls.temp.name) / "big.tar.zst"
+        with tarfile.open(archive, "w:zst") as output:
+            member = tarfile.TarInfo("state/v30/mainnet/CURRENT")
+            member.size = 16
+            output.addfile(member, io.BytesIO(b"MANIFEST-000001\n"))
+            for index in range(5):
+                member = tarfile.TarInfo(f"state/v30/mainnet/{index:06}.sst")
+                member.size = 64 << 20
+                output.addfile(member, io.BytesIO(os.urandom(member.size)))
+        cls.data = archive.read_bytes()
+        cls.sha = hashlib.sha256(cls.data).hexdigest()
+        archive.unlink()
+
+    @classmethod
+    def tearDownClass(cls):
+        StreamRestoreTests.tearDownClass.__func__(cls)
+        cls.temp.cleanup()
+
+    def test_peak_memory_fits_the_chart_estimate(self):
+        Server.data, Server.ranges, Server.fail, Server.slow = self.data, True, set(), None
+        ca = str(Path(self.certs.name) / "cert.pem")
+        peaks = {}
+        for connections in (1, 6, 16):
+            cache = Path(self.temp.name) / f"cache{connections}"
+            result = subprocess.run(["python3", "-I", "-c", CHILD, str(SCRIPT), self.url, self.sha,
+                                     str(cache), ca, str(connections)],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            peaks[connections] = int(result.stdout.split()[-1])
+            restore.shutil.rmtree(cache)
+        print(f"\nStreamed restore peak RSS (MiB) by connections: {peaks}", flush=True)
+        for connections, peak in peaks.items():
+            # The estimate in templates/_snapshot.tpl: 128 MiB + 16 MiB per connection.
+            self.assertLessEqual(peak, 128 + 16 * connections, peaks)
+        # The read-ahead grows with the connections: 2 ranges of 8 MiB each.
+        self.assertLessEqual((peaks[16] - peaks[6]) / 10, 20, peaks)
+
+
 if __name__ == "__main__":
     unittest.main()

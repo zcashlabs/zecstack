@@ -327,6 +327,14 @@
         "stream": {
           "type": "boolean"
         },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requests": {"type": "object"},
+            "limits": {"type": "object", "required": ["memory"]}
+          }
+        },
         "url": {
           "type": "string"
         },
