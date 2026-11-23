@@ -20,6 +20,11 @@ monitoring:
     - release: ap
       area: ap
       location: {latitude: 1.35, longitude: 103.82}
+    # A remote release with the node of another release (remote.node, as in
+    # region-remote-node.yaml): mode remote-external, no Zakura target.
+    #   - release: tyo
+    #     area: ap
+    #     mode: remote-external
   # Needs the Secret zecstack-alertmanager-slack (key: url). See values.yaml.
   alerts:
     enabled: true

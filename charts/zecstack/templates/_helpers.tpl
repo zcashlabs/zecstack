@@ -23,6 +23,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ include "zecstack.zakuraSelector" . }}
 {{- end -}}
 {{- end -}}
+{{/* "true" in remote mode with the node of another release (remote.node). */}}
+{{- define "zecstack.externalNode" -}}
+{{- if and (eq .Values.mode "remote") (or .Values.remote.node.release .Values.remote.node.url) }}true{{ end -}}
+{{- end -}}
+{{/* "true" in remote mode with the Zakura StatefulSet of this release. */}}
+{{- define "zecstack.localZakura" -}}
+{{- if and (eq .Values.mode "remote") (not (include "zecstack.externalNode" .)) }}true{{ end -}}
+{{- end -}}
+{{/* "true" in direct mode when other releases read the node JSON-RPC. */}}
+{{- define "zecstack.nodeRpc" -}}
+{{- if and (eq .Values.mode "direct") .Values.nodeRpc.clients }}true{{ end -}}
+{{- end -}}
+{{/* The ztreamer Service of a release, for gRPC and replication: release name as the argument. */}}
+{{- define "zecstack.releaseName" -}}
+{{- printf "%s-zecstack" . | trunc 40 | trimSuffix "-" -}}
+{{- end -}}
 {{- define "zecstack.rpcPort" -}}
 {{- if eq .Values.network "Testnet" -}}18232{{- else -}}8232{{- end -}}
 {{- end -}}

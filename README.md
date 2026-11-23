@@ -110,6 +110,39 @@ Run one release per region in one namespace:
 
 - [`region-pir.yaml`](examples/region-pir.yaml): the region with PIR.
 - [`region-backend.yaml`](examples/region-backend.yaml): a region without PIR. Its hosts send PIR to the PIR region.
+- [`region-remote-node.yaml`](examples/region-remote-node.yaml): a small region. ztreamer uses the node of another region. The server keeps only the index.
 - [`monitoring.yaml`](examples/monitoring.yaml): a release with only Prometheus, Grafana and Alertmanager for all regions. Six dashboards (overview, wallet traffic, Zakura, ztreamer, PIR, hosts and pods). Set `monitoring.cluster.enabled` for host, container and pod metrics (see `values.yaml`).
 
 Each region serves its own name and a shared name (`hosts`). A GeoDNS service sends the shared name to the nearest region that passes its `/health` check. Set `failover.enabled` in each region. Traefik sends wallet gRPC to the ztreamer on the node that got the request. When it fails, Traefik sends the request to a ready ztreamer in another region. Traefik must allow ExternalName Services (`providers.kubernetesCRD.allowExternalNameServices: true`); the failover health check uses one. Set `freshness.enabled` too: the ztreamer pod is then ready only while its gRPC health is SERVING (served tip at most `freshness.maxTipAge` old, node reachable). `/health` gives 503 when the ztreamer on the node is not ready (Traefik `allowEmptyServices`, the k3s default).
+
+### Small regions with the node of another region
+
+A small server can run ztreamer in remote mode with the embedded Zakura of another release in the namespace. The server keeps only the ztreamer index (about 18 GB on Mainnet). The pods talk over the cluster network.
+
+```mermaid
+flowchart LR
+  subgraph jp["release jp (mode: direct)"]
+    zj["ztreamer + embedded Zakura"]
+  end
+  subgraph tyo["release tyo (mode: remote)"]
+    zt["ztreamer, index only"]
+  end
+  zt -- "JSON-RPC: jp-zecstack-rpc:8232" --> zj
+  zt -- "index replication: jp-zecstack:9067" --> zj
+```
+
+1. In the source release (`jp`), set `nodeRpc.clients: [tyo]`. Upgrade it. The chart adds the Service `jp-zecstack-rpc`. Zakura listens on all addresses. A NetworkPolicy admits port 8232 only from the ztreamer pods of the client releases. No Ingress uses the Service.
+2. In the new release (`tyo`), set `mode: remote` and `remote.node.release: jp`. The release has no Zakura pod, volume, ConfigMap or Service. ztreamer reads `http://jp-zecstack-rpc:8232` and replicates its index from `jp-zecstack:9067`. Set `remote.replicateFrom` to use another source.
+3. In the monitoring release, add the release to `monitoring.regions` with `mode: remote-external`. Prometheus then scrapes its ztreamer and adds no Zakura target.
+
+Node RPC of the source has no authentication. Zakura makes a new RPC cookie at each start, so a cookie in another pod is not stable. Zakura has no fixed user or password option. Without cookie authentication, Zakura serves only its restricted method set; it includes all the methods that ztreamer remote mode calls. The NetworkPolicy is the access control. The PIR publisher keeps its admin RPC on loopback (`127.0.0.1:8231`) with the cookie.
+
+## Snapshot restore
+
+`snapshot.enabled` restores a Zakura archive into an empty node volume in an init container. Existing node data is never replaced.
+
+With `snapshot.stream: true` (default), the init container downloads the archive with `snapshot.connections` parallel range requests and extracts it in the same pass. It checks the SHA-256 at the end. On a mismatch, it removes the staged data and fails. Peak disk: the node state only. An interrupted restore starts again from zero. Use 6 to 12 connections for a fast CDN.
+
+Memory: the restore holds 2 ranges of 8 MiB for each connection. Measured peak RSS: 72 MiB at 1 connection, 152 MiB at 6, 314 MiB at 16 (`MemoryTests` in `tests/test_restore_snapshot.py`). The cgroup also counts the page cache of the extracted files. When `snapshot.resources` is empty, the chart sets the request to 128 MiB + 16 MiB per connection and the limit to that plus 896 MiB. If you set `snapshot.resources`, keep `limits.memory` at least that large.
+
+With `snapshot.stream: false`, the init container downloads the full archive, checks it, then extracts it. An interrupted download continues. Peak disk: the archive and the state.

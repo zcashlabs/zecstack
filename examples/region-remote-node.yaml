@@ -1,0 +1,42 @@
+# A small region: ztreamer in remote mode with the node of the release "jp"
+# (mode direct, embedded Zakura). This server keeps only the ztreamer index.
+# No Zakura pod, volume or Service in this release.
+#   helm install tyo charts/zecstack -n zecstack -f values.yaml -f examples/region-remote-node.yaml
+# In the jp release, set nodeRpc.clients to include tyo, then upgrade jp first.
+# Label the node first: kubectl label node NODE zecstack-region=tyo zecstack-area=ap
+mode: remote
+remote:
+  node:
+    # ztreamer reads http://jp-zecstack-rpc:8232 and replicates its index
+    # from jp-zecstack:9067. Set remote.replicateFrom to use another source.
+    release: jp
+host: tyo.wallet.example.com
+# Shared name: GeoDNS sends it to the nearest healthy region.
+hosts: [rpc.wallet.example.com]
+region: tyo
+area: ap
+# Needs the Secret zecstack-cloudflare (key: api-token). See values.yaml.
+acme:
+  solver: cloudflare
+failover:
+  enabled: true
+freshness:
+  enabled: true
+# PIR paths on this region's hosts go to the PIR Services of "eu".
+walletPir:
+  remote:
+    release: eu
+    enhanceSplit: false
+# The index only: about 18 GB on Mainnet, with growth headroom.
+storage:
+  size: 40Gi
+placement:
+  nodeSelector:
+    zecstack-region: tyo
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+  limits: {memory: 4Gi}
+# The sentinel lists this release with mode: remote-external (no Zakura target).
+monitoring:
+  enabled: false
+  scrapedBy: sentinel

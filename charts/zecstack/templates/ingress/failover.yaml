@@ -42,6 +42,9 @@ spec:
       targetPort: grpc
 ---
 # Traefik health-checks only ExternalName Services. Traefik must allow them.
+# The name ends with a dot. Without the dot, the pod resolver (ndots 5) tries
+# the search domains first. On a far node, a cold lookup then goes to CoreDNS
+# on another node and adds one or more round trips to new backend connections.
 apiVersion: v1
 kind: Service
 metadata:
@@ -50,7 +53,7 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 spec:
   type: ExternalName
-  externalName: {{ printf "%s-node.%s.svc.%s" $name .Release.Namespace .Values.failover.clusterDomain }}
+  externalName: {{ printf "%s-node.%s.svc.%s." $name .Release.Namespace (trimSuffix "." .Values.failover.clusterDomain) }}
   ports:
     - name: grpc
       port: 9067

@@ -193,6 +193,8 @@ class ChartTests(unittest.TestCase):
                 env = {e["name"]: e["value"] for e in init["env"]}
                 self.assertEqual(env["CACHE_DIR"], "/data/state" if remote else "/data/zakura")
                 self.assertEqual(env["NETWORK"], "Mainnet")
+                # Download and extract in one pass by default.
+                self.assertEqual(env["SNAPSHOT_STREAM"], "true")
                 self.assertNotIn("runAsUser", init["securityContext"])
                 self.assertTrue(pods[node_name]["securityContext"]["runAsNonRoot"])
                 self.assertEqual(init["volumeMounts"][0], {"name": "data", "mountPath": "/data"})
@@ -209,6 +211,30 @@ class ChartTests(unittest.TestCase):
         self.assertNotEqual(render("snapshot.enabled=true").returncode, 0)
         for connections in (0, 17):
             self.assertNotEqual(render(f"snapshot.connections={connections}").returncode, 0)
+        self.assertNotEqual(render("snapshot.stream=yes").returncode, 0)
+        docs = yaml.safe_load_all(render("snapshot.enabled=true", "snapshot.url=https://example.com/node.tar.zst",
+                                         "snapshot.sha256=" + "a" * 64, "snapshot.stream=false").stdout)
+        init = next(d for d in docs if d and d["kind"] == "StatefulSet")["spec"]["template"]["spec"]["initContainers"][0]
+        self.assertIn({"name": "SNAPSHOT_STREAM", "value": "false"}, init["env"])
+
+    def test_snapshot_memory_follows_connections(self):
+        def resources(*args):
+            result = render("snapshot.enabled=true", "snapshot.url=https://example.com/node.tar.zst",
+                            "snapshot.sha256=" + "a" * 64, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            sts = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "StatefulSet")
+            return sts["spec"]["template"]["spec"]["initContainers"][0]["resources"]
+        # 128 MiB + 16 MiB per connection; the limit adds 896 MiB of page cache.
+        for connections, request, limit in ((1, "144Mi", "1040Mi"), (6, "224Mi", "1120Mi"),
+                                            (16, "384Mi", "1280Mi")):
+            with self.subTest(connections=connections):
+                self.assertEqual(resources(f"snapshot.connections={connections}"),
+                                 {"requests": {"cpu": "1", "memory": request}, "limits": {"memory": limit}})
+        self.assertEqual(resources("snapshot.resources.requests.memory=512Mi", "snapshot.resources.limits.memory=2Gi"),
+                         {"requests": {"memory": "512Mi"}, "limits": {"memory": "2Gi"}})
+        for bad in ("snapshot.resources.limits.cpu=1", "snapshot.resources.other=1"):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(render(bad).returncode, 0)
 
     def test_bad_or_missing_settings_fail(self):
         self.assertNotEqual(render(defaults=True).returncode, 0)
@@ -463,7 +489,7 @@ class FailoverTests(unittest.TestCase):
             self.assertEqual(services[name]["spec"]["selector"], {"app.kubernetes.io/name": "zecstack"})
         self.assertEqual(services["ap-zecstack-node"]["spec"]["internalTrafficPolicy"], "Local")
         self.assertNotIn("internalTrafficPolicy", services["ap-zecstack-any"]["spec"])
-        self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local")
+        self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local.")
         failover = next(d for d in docs if d["kind"] == "TraefikService" and d["metadata"]["name"] == "ap-zecstack-grpc")["spec"]["failover"]
         self.assertEqual(failover["service"]["name"], "ap-zecstack-local")
         self.assertEqual(failover["service"]["healthCheck"]["path"], "/health")
@@ -649,6 +675,170 @@ class RegionTests(unittest.TestCase):
                     "monitoring.regions[0].release=sgp,monitoring.regions[0].extra=1"):
             with self.subTest(bad=bad):
                 self.assertNotEqual(render(bad, "monitoring.enabled=true").returncode, 0)
+
+
+class RemoteNodeTests(unittest.TestCase):
+    """A remote release with the node of another release; the source serves node RPC."""
+
+    def docs(self, release, *args, files=(), defaults=False):
+        command = ["helm", "template", release, str(ROOT / "charts/zecstack"), "--namespace", "zecstack"]
+        if not defaults:
+            command += ["-f", str(ROOT / "examples/single-node.yaml")]
+        for name in files:
+            command += ["-f", str(ROOT / "examples" / name)]
+        result = subprocess.run(command + list(args), capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return [d for d in yaml.safe_load_all(result.stdout) if d]
+
+    def fails(self, release, *args, files=()):
+        command = ["helm", "template", release, str(ROOT / "charts/zecstack"), "--namespace", "zecstack",
+                   "-f", str(ROOT / "examples/single-node.yaml")]
+        for name in files:
+            command += ["-f", str(ROOT / "examples" / name)]
+        result = subprocess.run(command + list(args), capture_output=True, text=True, check=False)
+        return result.returncode != 0
+
+    def test_external_node_release_runs_no_zakura(self):
+        for network, port in (("Mainnet", 8232), ("Testnet", 18232)):
+            with self.subTest(network=network):
+                docs = self.docs("tyo", "--set", "network=" + network, files=["region-remote-node.yaml"])
+                self.assertFalse([d["metadata"]["name"] for d in docs if "zakura" in d["metadata"]["name"]])
+                self.assertFalse({"ConfigMap", "NetworkPolicy", "PersistentVolumeClaim"} & {d["kind"] for d in docs})
+                workloads = [d for d in docs if d["kind"] == "StatefulSet"]
+                self.assertEqual([d["metadata"]["name"] for d in workloads], ["tyo-zecstack"])
+                pod = workloads[0]["spec"]["template"]["spec"]
+                self.assertNotIn("initContainers", pod)
+                self.assertEqual([v["name"] for v in pod["volumes"]], ["tmp"])
+                args = pod["containers"][0]["args"]
+                self.assertNotIn("--zakura-config", args)
+                self.assertNotIn("--remote-rpc-cookie", args)
+                self.assertEqual(args[args.index("--remote-rpc") + 1], f"http://jp-zecstack-rpc:{port}")
+                # host:port is a replication peer: the ztreamer gRPC Service of jp.
+                self.assertEqual(args[args.index("--replicate-from") + 1], "jp-zecstack:9067")
+                services = {d["metadata"]["name"] for d in docs if d["kind"] == "Service"}
+                self.assertIn("tyo-zecstack-metrics", services)
+                self.assertNotIn("tyo-zecstack-rpc", services)
+                self.assertEqual(workloads[0]["spec"]["volumeClaimTemplates"][0]["spec"]["resources"]
+                                 ["requests"]["storage"], "40Gi")
+
+    def test_external_node_settings_override_the_defaults(self):
+        docs = self.docs("tyo", "--set", "remote.replicateFrom=https://snapshot.ztreamer.sh/mainnet",
+                         files=["region-remote-node.yaml"])
+        args = next(d for d in docs if d["kind"] == "StatefulSet")["spec"]["template"]["spec"]["containers"][0]["args"]
+        self.assertEqual(args[args.index("--replicate-from") + 1], "https://snapshot.ztreamer.sh/mainnet")
+        # A node URL without a release: no Zakura image needed, replicateFrom required.
+        docs = self.docs("chi", "--set", "mode=remote", "--set", "remote.node.url=http://node.example.com:8232",
+                         "--set", "remote.replicateFrom=use-zecstack:9067", "--set", "zakura.image.ref=")
+        args = next(d for d in docs if d["kind"] == "StatefulSet")["spec"]["template"]["spec"]["containers"][0]["args"]
+        self.assertEqual(args[args.index("--remote-rpc") + 1], "http://node.example.com:8232")
+        self.assertEqual(args[args.index("--replicate-from") + 1], "use-zecstack:9067")
+        self.assertFalse([d for d in docs if "zakura" in d["metadata"]["name"]])
+
+    def test_bad_external_node_settings_fail(self):
+        remote = ["--set", "mode=remote"]
+        for args in (["--set", "remote.node.release=tyo"],
+                     ["--set", "remote.node.release=Jp"],
+                     ["--set", "mode=direct"],
+                     ["--set", "snapshot.enabled=true", "--set", "snapshot.url=https://example.com/a.tar.zst",
+                      "--set", "snapshot.sha256=" + "a" * 64],
+                     ["--set", "walletPir.publisher.enabled=true"],
+                     ["--set", "nodeRpc.clients={sel}"],
+                     ["--set", "remote.node.url=ftp://node.example.com"],
+                     ["--set", "remote.node.release=", "--set", "remote.node.url=http://node.example.com:8232"],
+                     ["--set", "remote.replicateFrom=http//bad"]):
+            with self.subTest(args=args):
+                self.assertTrue(self.fails("tyo", *remote, *args, files=["region-remote-node.yaml"]))
+        # Without remote.node, remote mode still needs a Zakura image and replicateFrom.
+        self.assertTrue(self.fails("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067"))
+
+    def test_source_serves_node_rpc_only_to_its_clients(self):
+        for network, port in (("Mainnet", 8232), ("Testnet", 18232)):
+            with self.subTest(network=network):
+                docs = self.docs("jp", "--set", "network=" + network, "--set", "nodeRpc.clients={tyo,sel}")
+                sts = next(d for d in docs if d["kind"] == "StatefulSet")
+                selector = sts["spec"]["selector"]["matchLabels"]
+                container = sts["spec"]["template"]["spec"]["containers"][0]
+                self.assertIn({"name": "rpc", "containerPort": port}, container["ports"])
+                config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "jp-zecstack")
+                rpc = tomllib.loads(config["data"]["zakura.toml"])["rpc"]
+                self.assertEqual(rpc, {"listen_addr": f"0.0.0.0:{port}", "enable_cookie_auth": False})
+                service = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == "jp-zecstack-rpc")
+                self.assertEqual(service["spec"]["type"], "ClusterIP")
+                self.assertEqual(service["spec"]["selector"], selector)
+                self.assertTrue(service["spec"]["publishNotReadyAddresses"])
+                self.assertEqual(service["spec"]["ports"], [{"name": "rpc", "port": port, "targetPort": "rpc"}])
+                ingress = next(d for d in docs if d["kind"] == "Ingress")
+                backends = {p["backend"]["service"]["name"] for r in ingress["spec"]["rules"] for p in r["http"]["paths"]}
+                self.assertNotIn("jp-zecstack-rpc", backends)
+                policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy")
+                self.assertEqual(policy["podSelector"]["matchLabels"], selector)
+                rules = {tuple(p["port"] for p in r["ports"]): r for r in policy["ingress"]}
+                self.assertEqual(set(rules), {(9067,), (port,)})
+                self.assertNotIn("from", rules[(9067,)])
+                self.assertEqual(rules[(port,)]["from"], [{"podSelector": {
+                    "matchLabels": {"app.kubernetes.io/name": "zecstack"},
+                    "matchExpressions": [{"key": "app.kubernetes.io/instance", "operator": "In",
+                                          "values": ["tyo", "sel"]}]}}])
+                # The client ztreamer pods carry these labels.
+                client = self.docs("tyo", files=["region-remote-node.yaml"])
+                labels = next(d for d in client if d["kind"] == "StatefulSet")["spec"]["template"]["metadata"]["labels"]
+                self.assertEqual(labels, {"app.kubernetes.io/name": "zecstack", "app.kubernetes.io/instance": "tyo"})
+
+    def test_node_rpc_and_the_publisher_share_the_node(self):
+        # The publisher keeps the cookie admin listener on loopback; clients get the
+        # restricted listener without cookie. Zakura allows the admin listener only
+        # beside a primary listener without cookie authentication.
+        docs = self.docs("jp", "--set", "nodeRpc.clients={tyo}", "--set", "monitoring.scrapedBy=sentinel",
+                         "--set", "walletPir.publisher.enabled=true", files=["wallet-pir.yaml"])
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "jp-zecstack")
+        rpc = tomllib.loads(config["data"]["zakura.toml"])["rpc"]
+        self.assertEqual(rpc, {"listen_addr": "0.0.0.0:8232", "enable_cookie_auth": False,
+                               "admin_listen_addr": "127.0.0.1:8231", "cookie_dir": "/run/zakura-rpc"})
+        policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "jp-zecstack")
+        rules = {tuple(p["port"] for p in r["ports"]): r for r in policy["ingress"]}
+        self.assertEqual(set(rules), {(9067,), (8443,), (8232,), (9999, 9190)})
+        self.assertEqual(rules[(8232,)]["from"][0]["podSelector"]["matchExpressions"][0]["values"], ["tyo"])
+        service = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == "jp-zecstack-rpc")
+        self.assertNotIn(8231, [p["port"] for p in service["spec"]["ports"]])
+
+    def test_without_clients_node_rpc_stays_on_loopback(self):
+        docs = self.docs("jp")
+        self.assertFalse({"NetworkPolicy"} & {d["kind"] for d in docs})
+        self.assertNotIn("jp-zecstack-rpc", {d["metadata"]["name"] for d in docs})
+        container = next(d for d in docs if d["kind"] == "StatefulSet")["spec"]["template"]["spec"]["containers"][0]
+        self.assertEqual([p["name"] for p in container["ports"]], ["grpc", "metrics"])
+        docs = self.docs("jp", "--set", "walletPir.publisher.enabled=true", files=["wallet-pir.yaml"])
+        self.assertNotIn("jp-zecstack-rpc", {d["metadata"]["name"] for d in docs})
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "jp-zecstack")
+        self.assertEqual(tomllib.loads(config["data"]["zakura.toml"])["rpc"]["listen_addr"], "127.0.0.1:8232")
+        policy = next(d["spec"] for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "jp-zecstack")
+        self.assertNotIn(8232, [p["port"] for r in policy["ingress"] for p in r["ports"]])
+
+    def test_bad_node_rpc_settings_fail(self):
+        for args in (["--set", "nodeRpc.clients={jp}"],
+                     ["--set", "nodeRpc.clients={Tyo}"],
+                     ["--set", "nodeRpc.clients={tyo,tyo}"],
+                     ["--set", "nodeRpc.clients={tyo}", "-f", str(ROOT / "examples/remote.yaml")]):
+            with self.subTest(args=args):
+                self.assertTrue(self.fails("jp", *args))
+
+    def test_monitoring_skips_the_zakura_target_of_an_external_node(self):
+        def targets(docs):
+            config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-prometheus"))
+            jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+            return {job: {t for c in jobs[job]["static_configs"] for t in c["targets"]}
+                    for job in ("ztreamer", "zakura") if job in jobs}
+        docs = self.docs("sentinel", "--set-json",
+                         'monitoring.regions=[{"release":"jp","mode":"direct"},'
+                         '{"release":"tyo","area":"ap","mode":"remote-external"},{"release":"na"}]',
+                         files=["monitoring.yaml"], defaults=True)
+        self.assertEqual(targets(docs), {
+            "ztreamer": {"jp-zecstack-metrics:9999", "tyo-zecstack-metrics:9999", "na-zecstack-metrics:9999"},
+            "zakura": {"na-zecstack-zakura-metrics:9999"}})
+        # A release with its own Prometheus and an external node: no Zakura job.
+        docs = self.docs("tyo", "--set", "monitoring.enabled=true", "--set", "monitoring.scrapedBy=",
+                         files=["region-remote-node.yaml"])
+        self.assertEqual(targets(docs), {"ztreamer": {"tyo-zecstack-metrics:9999"}})
 
 
 class AlertTests(unittest.TestCase):

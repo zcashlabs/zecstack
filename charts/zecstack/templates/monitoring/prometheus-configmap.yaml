@@ -48,7 +48,9 @@ data:
     in this namespace. */}}
     {{- $backends := list }}
     {{- if .Values.backend.enabled }}
-    {{- $backends = append $backends (dict "name" (include "zecstack.name" .) "labels" $labels "mode" .Values.mode) }}
+    {{- /* mode "remote-external": remote mode with the node of another release; no Zakura target. */}}
+    {{- $mode := ternary "remote-external" .Values.mode (eq (include "zecstack.externalNode" .) "true") }}
+    {{- $backends = append $backends (dict "name" (include "zecstack.name" .) "labels" $labels "mode" $mode) }}
     {{- end }}
     {{- /* PIR targets of this release, then of each region release with pir. */}}
     {{- $pirs := list }}

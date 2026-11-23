@@ -1,0 +1,26 @@
+{{- if .Values.backend.enabled }}
+{{- if include "zecstack.nodeRpc" . }}
+{{- if has .Release.Name .Values.nodeRpc.clients }}
+{{- fail "nodeRpc.clients must name other releases" }}
+{{- end }}
+# Node JSON-RPC of the embedded Zakura for the releases in nodeRpc.clients.
+# Cluster-private: no Ingress uses it. The NetworkPolicy limits the clients.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zecstack.name" . }}-rpc
+  labels:
+    {{- include "zecstack.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  # The node serves RPC while ztreamer is not ready (indexing, an old tip).
+  # The clients check the node themselves.
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "zecstack.selector" . | nindent 4 }}
+  ports:
+    - name: rpc
+      port: {{ include "zecstack.rpcPort" . }}
+      targetPort: rpc
+{{- end }}
+{{- end }}
