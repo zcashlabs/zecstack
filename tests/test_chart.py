@@ -489,7 +489,7 @@ class FailoverTests(unittest.TestCase):
             self.assertEqual(services[name]["spec"]["selector"], {"app.kubernetes.io/name": "zecstack"})
         self.assertEqual(services["ap-zecstack-node"]["spec"]["internalTrafficPolicy"], "Local")
         self.assertNotIn("internalTrafficPolicy", services["ap-zecstack-any"]["spec"])
-        self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local")
+        self.assertEqual(services["ap-zecstack-local"]["spec"]["externalName"], "ap-zecstack-node.zecstack.svc.cluster.local.")
         failover = next(d for d in docs if d["kind"] == "TraefikService" and d["metadata"]["name"] == "ap-zecstack-grpc")["spec"]["failover"]
         self.assertEqual(failover["service"]["name"], "ap-zecstack-local")
         self.assertEqual(failover["service"]["healthCheck"]["path"], "/health")
