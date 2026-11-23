@@ -24,7 +24,7 @@ checksum/pir-metrics: {{ .Files.Get "files/pir_metrics.py" | sha256sum }}
     - name: HOME
       value: /data
     - name: RUST_LOG
-      value: info
+      value: {{ .Values.logs.level | quote }}
     - name: PIR_MINIMUM_FREE_BYTES
       value: {{ .Values.walletPir.minimumFreeBytes | int64 | quote }}
     - name: PIR_BOOTSTRAP_GENESIS

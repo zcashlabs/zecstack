@@ -66,6 +66,15 @@ freshness:
   # Seconds. Zcash blocks come every 75 s on average.
   maxTipAge: 300
 
+# Log settings. Nothing sends logs off the host: each pod writes to its log
+# file, and the kubelet keeps the last files. Keep the level high. Wallet
+# privacy is better with few logs, and a line that is not written cannot leak.
+# The level is a filter in RUST_LOG syntax for ztreamer and the PIR pods, for
+# example "warn", "info" or "ztreamer=debug,warn". An invalid filter stops
+# ztreamer.
+logs:
+  level: warn
+
 # Region name. Prometheus adds it as the "region" label to this release's
 # metrics. Empty: the release name. Run one release per region.
 region: ""
