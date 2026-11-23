@@ -50,6 +50,11 @@ region: ""
 # Group of regions, for example a continent ("na", "eu", "ap"). Prometheus adds
 # it as the "area" label. Dashboards filter and sum by it. Empty: no label.
 area: ""
+# Place of this region, for the map on the overview dashboard. Degrees; south
+# and west are negative. Example: {latitude: 50.11, longitude: 8.68}. Empty: the
+# region is not on the map. Prometheus (monitoring.enabled) makes the series
+# zecstack_region_latitude and zecstack_region_longitude from it.
+location: {}
 ingress:
   # Disable for private access without public DNS or cert-manager.
   enabled: true
@@ -151,8 +156,10 @@ monitoring:
     enabled: false
   # Other region releases in this namespace that this Prometheus scrapes
   # (ztreamer and Zakura). Each item: release (required), region (default:
-  # release), area (default: none), mode (default: remote), and pir for a
-  # release with PIR:
+  # release), area (default: none), mode (default: remote), location (default:
+  # none; the place of the region on the map, as the value `location`):
+  #   location: {latitude: 1.35, longitude: 103.82}
+  # and pir for a release with PIR:
   #   pir: {query: true, publisher: true, enhanceWorkers: 2}
   # (enhanceWorkers: walletPir.enhanceSplit.workers of that release; 0: no split).
   regions: []

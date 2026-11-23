@@ -382,6 +382,71 @@ class MonitoringReleaseTests(unittest.TestCase):
             self.assertIn({"source_labels": ["__meta_kubernetes_node_label_zecstack_area"], "target_label": "area"},
                           jobs[job]["relabel_configs"])
 
+    def test_region_locations_become_map_series(self):
+        def rules(*args, **kwargs):
+            result = render(*args, **kwargs)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "ConfigMap"
+                          and d["metadata"]["name"].endswith("-prometheus"))["data"]
+            prometheus = yaml.safe_load(config["prometheus.yml"])
+            if "regions.yml" not in config:
+                return prometheus, None
+            group, = yaml.safe_load(config["regions.yml"])["groups"]
+            return prometheus, {(r["record"], r["labels"]["region"], r["labels"].get("area")): r["expr"]
+                                for r in group["rules"]}
+
+        # The example: two regions with a location; alerts are on.
+        prometheus, series = rules(defaults=True, files=["monitoring.yaml"], release="sentinel")
+        self.assertEqual(prometheus["rule_files"], ["/etc/config/alerts.yml", "/etc/config/regions.yml"])
+        self.assertEqual(series, {
+            ("zecstack_region_latitude", "eu", "eu"): "vector(50.11)",
+            ("zecstack_region_longitude", "eu", "eu"): "vector(8.68)",
+            ("zecstack_region_latitude", "ap", "ap"): "vector(1.35)",
+            ("zecstack_region_longitude", "ap", "ap"): "vector(103.82)"})
+        # One release, no alerts: its own location. South and west are negative.
+        location = ["--set-json", 'location={"latitude":-23.55,"longitude":-46}']
+        result = subprocess.run(
+            ["helm", "template", "sa", str(ROOT / "charts/zecstack"), "-f", str(ROOT / "examples/single-node.yaml"),
+             "--set", "monitoring.enabled=true", *location], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "ConfigMap"
+                      and d["metadata"]["name"].endswith("-prometheus"))["data"]
+        prometheus = yaml.safe_load(config["prometheus.yml"])
+        self.assertEqual(prometheus["rule_files"], ["/etc/config/regions.yml"])
+        self.assertNotIn("alerting", prometheus)
+        self.assertEqual([(r["record"], r["expr"], r["labels"]) for r in
+                          yaml.safe_load(config["regions.yml"])["groups"][0]["rules"]],
+                         [("zecstack_region_latitude", "vector(-23.55)", {"region": "sa"}),
+                          ("zecstack_region_longitude", "vector(-46)", {"region": "sa"})])
+        # No location: no rule file.
+        prometheus, series = rules("monitoring.enabled=true")
+        self.assertIsNone(series)
+        self.assertNotIn("rule_files", prometheus)
+        # The map reads these series.
+        overview = json.loads((ROOT / "charts/zecstack/files/dashboards/overview.json").read_text())
+        panel, = [p for p in overview["panels"] if p["type"] == "geomap"]
+        exprs = " ".join(t["expr"] for t in panel["targets"])
+        self.assertIn("zecstack_region_latitude{", exprs)
+        self.assertIn("zecstack_region_longitude{", exprs)
+        layer, = panel["options"]["layers"]
+        self.assertEqual(layer["location"], {"mode": "coords", "latitude": "Latitude", "longitude": "Longitude"})
+        names = set(panel["transformations"][1]["options"]["renameByName"].values())
+        self.assertLessEqual({"Latitude", "Longitude", layer["config"]["style"]["color"]["field"],
+                              layer["config"]["style"]["size"]["field"]}, names)
+
+    def test_bad_locations_fail(self):
+        for bad in ('location={"latitude":91,"longitude":0}', 'location={"latitude":0,"longitude":181}',
+                    'location={"latitude":50}', 'location={"longitude":8}', 'location={"latitude":"50","longitude":8}',
+                    'location={"latitude":50,"longitude":8,"city":"x"}',
+                    'monitoring.regions=[{"release":"sg","location":{"latitude":1}}]',
+                    'monitoring.regions=[{"release":"sg","location":{}}]'):
+            with self.subTest(bad=bad):
+                result = subprocess.run(
+                    ["helm", "template", "x", str(ROOT / "charts/zecstack"), "-f",
+                     str(ROOT / "examples/single-node.yaml"), "--set", "monitoring.enabled=true", "--set-json", bad],
+                    capture_output=True, text=True, check=False)
+                self.assertNotEqual(result.returncode, 0)
+
     def test_bad_region_pir_settings_fail(self):
         self.assertNotEqual(render(defaults=True, files=["monitoring.yaml"],
                                    *["monitoring.regions[0].pir.enhanceWorkers=-1"]).returncode, 0)
@@ -571,6 +636,11 @@ class RegionTests(unittest.TestCase):
                             self.assertIn('region=~"$region",area=~"$area"', expr)
                         if "node" in names and re.search(r'(?<![\w"])(node_(cpu|disk|network)|container)_', expr):
                             self.assertIn('node=~"$node"', expr)
+                        # Target labels of other metrics: the filter is set by hand.
+                        for selector in re.findall(r'(?<![\w"])(?:up|scrape_duration_seconds|ALERTS|'
+                                                   r'end_of_support_\w+|zecstack_region_\w+)\{[^}]*\}', expr):
+                            if "region" in selector:
+                                self.assertIn('region=~"$region",area=~"$area"', selector)
 
     def test_bad_region_settings_fail(self):
         for bad in ("region=Fra", "area=Eu", "monitoring.regions[0].release=sgp,monitoring.regions[0].area=E_U",
