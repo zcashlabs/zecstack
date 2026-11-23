@@ -72,13 +72,15 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "The memory limit killed PIR {{ $labels.role }} in {{ $labels.region }}."}
       # Hosts and pods (monitoring.cluster). Without node-exporter or kube-state-metrics they do not fire.
+      # Less than 10 % free. A region volume holds a whole chain (about 290 GB), so a
+      # small disk is more than 85 % full in normal operation.
       - alert: HostDiskSpaceLow
         expr: |
-          max by (region, node, mountpoint) (1 - node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs|zfs"}
-            / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs|zfs"}) > 0.85
+          min by (region, node, mountpoint) (node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs|zfs"}
+            / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs|zfs"}) < 0.10
         for: 15m
         labels: {severity: warning}
-        annotations: {summary: "{{ $labels.node }}: {{ $labels.mountpoint }} is {{ $value | humanizePercentage }} full."}
+        annotations: {summary: "{{ $labels.node }}: {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free."}
       - alert: HostRaidDegraded
         expr: max by (region, node, device) (node_md_disks_required - ignoring (state) node_md_disks{state="active"}) > 0
         for: 5m
