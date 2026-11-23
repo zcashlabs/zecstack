@@ -549,6 +549,44 @@ class FreshnessTests(unittest.TestCase):
         self.assertNotEqual(render("freshness.enabled=true", "freshness.maxTipAge=0").returncode, 0)
 
 
+class LogTests(unittest.TestCase):
+    """One log level for ztreamer and the PIR pods; warnings only by default."""
+
+    def pods(self, *overrides):
+        result = render(*overrides, "walletPir.publisher.enabled=true", files=["wallet-pir.yaml"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        containers = []
+        for doc in docs:
+            if doc["kind"] in ("StatefulSet", "Deployment"):
+                containers += doc["spec"]["template"]["spec"]["containers"]
+        return containers
+
+    def levels(self, *overrides):
+        found = {}
+        for container in self.pods(*overrides):
+            args = container.get("args", [])
+            if "--log-filter" in args:
+                found[container["name"]] = args[args.index("--log-filter") + 1]
+            for variable in container.get("env", []):
+                if variable["name"] == "RUST_LOG":
+                    found[container["name"]] = variable["value"]
+        return found
+
+    def test_warnings_only_by_default(self):
+        levels = self.levels()
+        self.assertIn("ztreamer", levels)
+        self.assertIn("pir-publisher", levels)
+        self.assertEqual(set(levels.values()), {"warn"})
+
+    def test_one_value_sets_every_pod(self):
+        levels = self.levels("logs.level=ztreamer=debug\\,warn")
+        self.assertEqual(set(levels.values()), {"ztreamer=debug,warn"})
+
+    def test_an_empty_level_fails(self):
+        self.assertNotEqual(render("logs.level=").returncode, 0)
+
+
 class DnsSolverTests(unittest.TestCase):
     def test_cloudflare_solver_reads_the_token_from_a_secret(self):
         result = render("acme.solver=cloudflare")

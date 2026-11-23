@@ -104,6 +104,15 @@ flowchart LR
 ```
 
 
+### Logs
+
+The chart keeps logs small, because a wallet user must stay private.
+
+- One setting, `logs.level`, gives the log filter of ztreamer and of the PIR pods. The default is `warn`: a pod writes almost nothing until something fails. Use a filter in `RUST_LOG` syntax, for example `info` or `ztreamer=debug,warn`.
+- A pod writes to its log file only. The chart sends no log to another service.
+- The pods log no wallet address, no request and no client IP. Turn the Traefik access log off, because it holds the client IP and the path of each request. It is off in the Traefik default.
+
+
 ## Regions
 
 Run one release per region in one namespace:
