@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480">
+  <title>The PIR path: the PIR publisher reads the Zakura node and sends publications to PIR query and to the Enhance workers; the wallet reaches PIR query and the Enhance ingress</title>
+
+  <style>
+    text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
+    .name    { font-weight: 600; font-size: 15px; text-anchor: middle; }
+    .note    { font-size: 14px; fill: #a3a3a3; }
+    .edge    { font: 400 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #a3a3a3; }
+    .mid     { text-anchor: middle; }
+    .end     { text-anchor: end; }
+    .pub     { fill: #9085e9; }
+
+    .box     { fill: #211d1e; stroke-width: 1; }
+    .gold    { stroke: #F4B728; }
+    .blue    { stroke: #3987e5; }
+    .purple  { stroke: #9085e9; }
+    .plain   { stroke: #6f6a6b; }
+    .line    { fill: none; stroke: #a3a3a3; stroke-width: 1.25; }
+    .line-p  { fill: none; stroke: #9085e9; stroke-width: 1.25; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#a3a3a3"/>
+    </marker>
+    <marker id="arrow-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#9085e9"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="480" fill="#171415"/>
+
+  <!-- ===================== publish: node to publisher to servers ===================== -->
+  <rect class="box blue" x="380" y="30" width="170" height="64" rx="4"/>
+  <text class="name" x="465" y="67">Zakura node</text>
+
+  <line class="line" x1="550" y1="62" x2="698" y2="62" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="625" y="52">admin RPC</text>
+
+  <rect class="box purple" x="700" y="30" width="180" height="64" rx="4"/>
+  <text class="name" x="790" y="67">PIR publisher</text>
+
+  <!-- publications: one trunk down to the Enhance workers, one branch to PIR query -->
+  <line class="line-p" x1="790" y1="94" x2="790" y2="348" marker-end="url(#arrow-p)"/>
+  <text class="edge end pub" x="776" y="150">publications</text>
+  <circle cx="790" cy="222" r="3" fill="#9085e9"/>
+  <line class="line-p" x1="790" y1="222" x2="552" y2="222" marker-end="url(#arrow-p)"/>
+  <text class="edge mid pub" x="668" y="212">HTTPS, private CA</text>
+
+  <!-- ============================ wallet and its two paths ============================ -->
+  <rect class="box plain" x="20" y="270" width="120" height="64" rx="4"/>
+  <text class="name" x="80" y="307">Wallet</text>
+
+  <!-- PIR paths -->
+  <path class="line" d="M140,290 H170 V222 H378" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="274" y="212">PIR paths, on each host</text>
+
+  <rect class="box gold" x="380" y="190" width="170" height="64" rx="4"/>
+  <text class="name" x="465" y="227">PIR query</text>
+
+  <!-- Enhance path -->
+  <path class="line" d="M140,314 H170 V382 H288" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="229" y="402">Enhance path</text>
+
+  <rect class="box gold" x="290" y="350" width="160" height="64" rx="4"/>
+  <text class="name" x="370" y="387">Enhance ingress</text>
+
+  <line class="line" x1="450" y1="382" x2="493" y2="382" marker-end="url(#arrow)"/>
+
+  <rect class="box plain" x="495" y="350" width="160" height="64" rx="4"/>
+  <text class="name" x="575" y="387">Enhance router</text>
+
+  <line class="line" x1="655" y1="382" x2="698" y2="382" marker-end="url(#arrow)"/>
+
+  <rect class="box plain" x="700" y="350" width="180" height="64" rx="4"/>
+  <text class="name" x="790" y="387">Enhance workers</text>
+
+  <!-- ==================================== legend ==================================== -->
+  <g transform="translate(20 446)">
+    <rect class="box gold"   x="0"   y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="22"  y="12">the wallet connects here</text>
+    <rect class="box blue"   x="230" y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="252" y="12">Zakura node</text>
+    <rect class="box purple" x="380" y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="402" y="12">PIR publisher</text>
+    <line class="line-p" x1="540" y1="7" x2="580" y2="7" marker-end="url(#arrow-p)"/>
+    <text class="note" x="592" y="12">publications</text>
+  </g>
+</svg>

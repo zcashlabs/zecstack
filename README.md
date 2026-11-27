@@ -1,4 +1,11 @@
-# zecstack
+![zecstack by Zcash Labs](./brand/banner.svg)
+
+# zecstack [![GitHub Actions][gha-badge]][gha] [![X][x-badge]][x]
+
+[gha]: https://github.com/zcashlabs/zecstack/actions/workflows/check.yml
+[gha-badge]: https://github.com/zcashlabs/zecstack/actions/workflows/check.yml/badge.svg?branch=main
+[x]: https://x.com/zcashlabs
+[x-badge]: https://img.shields.io/twitter/follow/zcashlabs
 
 Use this Helm chart to run a Zcash wallet server on Kubernetes.
 
@@ -7,6 +14,7 @@ Run ztreamer with an embedded Zakura node or a separate node. Add PIR services, 
 The PIR publisher runs in the pod of the Zakura node: the ztreamer pod with an embedded node (`mode: direct`), or the Zakura pod (`mode: remote`). To move a remote-mode release to direct mode without a copy of the node state, set `zakura.storage.existingClaim` to the Zakura volume of that release (see `values.yaml`).
 
 See the [chart values](charts/zecstack/values.yaml), [examples](examples), and [development instructions](DEVELOPMENT.md).
+Read what the chart records in [PRIVACY.md](PRIVACY.md), and how to report a security problem in [SECURITY.md](SECURITY.md).
 
 ## Architecture
 
@@ -14,60 +22,17 @@ See the [chart values](charts/zecstack/values.yaml), [examples](examples), and [
 
 Select the mode with `mode`. In both modes, the PIR publisher runs in the pod of the Zakura node.
 
-```mermaid
-flowchart LR
-  subgraph direct["mode: direct"]
-    zt["ztreamer pod<br/>ztreamer + embedded Zakura"]
-    pubd["PIR publisher<br/>sidecar, optional"]
-    vd[("volume<br/>index + Zakura state")]
-    zt --- vd
-    pubd -- "admin RPC, loopback, cookie" --> zt
-  end
-  subgraph remote["mode: remote"]
-    ztr["ztreamer pod"]
-    zk["Zakura pod"]
-    pubr["PIR publisher<br/>sidecar, optional"]
-    vi[("volume<br/>index")]
-    vz[("volume<br/>Zakura state")]
-    ztr -- "JSON-RPC" --> zk
-    ztr --- vi
-    zk --- vz
-    pubr -- "admin RPC, loopback, cookie" --> zk
-  end
-  snap["Zakura snapshot<br/>(optional restore)"] -. "init container" .-> vd
-  snap -. "init container" .-> vz
-  sig["signed ztreamer snapshot"] -. "index import" .-> ztr
-```
+<img src="docs/diagrams/pods.svg" alt="Pods in direct mode and in remote mode" width="900">
 
 ### Regions and failover
 
 Install one release for each region. Each node runs Traefik. A GeoDNS service sends the shared name to a healthy region.
 
-```mermaid
-flowchart LR
-  w["Wallet"] -- "DNS: shared name" --> dns["GeoDNS<br/>health check: GET /health"]
-  dns -- "nearest healthy region" --> ta
-  subgraph a["Region A node"]
-    ta["Traefik"] --> za["ztreamer"]
-  end
-  subgraph b["Region B node"]
-    tb["Traefik"] --> zb["ztreamer"]
-  end
-  ta -. "local ztreamer not ready" .-> zb
-```
+<img src="docs/diagrams/regions-failover.svg" alt="A wallet reaches the nearest healthy region, with failover" width="900">
 
 Traefik sends each request to the ztreamer on its node. When that ztreamer is not ready, gRPC goes to a ready ztreamer of another region, and `/health` gives 503.
 
-```mermaid
-flowchart TD
-  req["Request on a node"] --> path{"Path?"}
-  path -- "CompactTxStreamer gRPC" --> g{"Local ztreamer ready?"}
-  path -- "/health" --> h{"Local ztreamer ready?"}
-  g -- "yes" --> local["Service REL-node<br/>(internalTrafficPolicy Local)"]
-  g -- "no" --> any["Service REL-any<br/>(ready ztreamer of any region)"]
-  h -- "yes" --> ok["200"]
-  h -- "no" --> down["503<br/>(Service REL-down, no endpoints)"]
-```
+<img src="docs/diagrams/node-routing.svg" alt="How one node routes wallet gRPC and /health" width="900">
 
 With `freshness.enabled`, ztreamer is not ready while its served tip is old.
 
@@ -75,14 +40,7 @@ With `freshness.enabled`, ztreamer is not ready while its served tip is old.
 
 One release serves PIR. Other regions send PIR paths to that release.
 
-```mermaid
-flowchart LR
-  node["Zakura node"] -- "admin RPC" --> pub["PIR publisher"]
-  pub -- "publications<br/>HTTPS, private CA" --> q["PIR query"]
-  pub -- "publications" --> ew["Enhance workers"]
-  w["Wallet"] -- "PIR paths, on each host" --> q
-  w -- "Enhance path" --> ei["Enhance ingress"] --> er["Enhance router"] --> ew
-```
+<img src="docs/diagrams/pir.svg" alt="The wallet PIR path" width="900">
 
 ### Monitoring
 
@@ -92,16 +50,7 @@ Each metric has the label `region`. The optional label `area` groups regions, fo
 
 The overview dashboard has a map with one marker per region: green when ztreamer is ready, orange when an alert for the region fires, red when ztreamer is not ready. To put a region on the map, set `location` (`latitude`, `longitude`) in the release with monitoring, or in each item of `monitoring.regions`. The browser loads the map tiles from the internet.
 
-```mermaid
-flowchart LR
-  subgraph mon["Monitoring release"]
-    prom["Prometheus"] --> graf["Grafana<br/>6 dashboards"]
-    prom --> am["Alertmanager"]
-  end
-  am --> slack["Slack"]
-  r1["Region releases:<br/>ztreamer, Zakura, PIR metrics"] --> prom
-  r2["monitoring.cluster:<br/>node-exporter, kubelet,<br/>kube-state-metrics, Traefik"] --> prom
-```
+<img src="docs/diagrams/monitoring.svg" alt="The monitoring release scrapes every region; only alerts leave the cluster" width="900">
 
 
 ### Logs
@@ -128,17 +77,7 @@ Each region serves its own name and a shared name (`hosts`). A GeoDNS service se
 
 A small server can run ztreamer in remote mode with the embedded Zakura of another release in the namespace. The server keeps only the ztreamer index (about 18 GB on Mainnet). The pods talk over the cluster network.
 
-```mermaid
-flowchart LR
-  subgraph jp["release jp (mode: direct)"]
-    zj["ztreamer + embedded Zakura"]
-  end
-  subgraph tyo["release tyo (mode: remote)"]
-    zt["ztreamer, index only"]
-  end
-  zt -- "JSON-RPC: jp-zecstack-rpc:8232" --> zj
-  zt -- "index replication: jp-zecstack:9067" --> zj
-```
+<img src="docs/diagrams/remote-node.svg" alt="A small region keeps only an index and uses the node of a full region" width="900">
 
 1. In the source release (`jp`), set `nodeRpc.clients: [tyo]`. Upgrade it. The chart adds the Service `jp-zecstack-rpc`. Zakura listens on all addresses. A NetworkPolicy admits port 8232 only from the ztreamer pods of the client releases. No Ingress uses the Service.
 2. In the new release (`tyo`), set `mode: remote` and `remote.node.release: jp`. The release has no Zakura pod, volume, ConfigMap or Service. ztreamer reads `http://jp-zecstack-rpc:8232` and replicates its index from `jp-zecstack:9067`. Set `remote.replicateFrom` to use another source.

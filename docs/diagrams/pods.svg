@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 860">
+  <title>The pods of zecstack in direct mode (one pod with an embedded Zakura node) and in remote mode (a ztreamer pod and a Zakura pod)</title>
+
+  <style>
+    text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
+    .name    { font-weight: 600; font-size: 15px; text-anchor: middle; }
+    .sub     { font-size: 13px; fill: #a3a3a3; text-anchor: middle; }
+    .note    { font-size: 14px; fill: #a3a3a3; }
+    .cap     { font: 500 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 2px; fill: #a3a3a3; }
+    .mode    { font: 500 14px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 2px; fill: #f4f4f4; }
+    .edge    { font: 400 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #a3a3a3; }
+    .mid     { text-anchor: middle; }
+    .end     { text-anchor: end; }
+
+    .panel   { fill: #211d1e; stroke: #363132; stroke-width: 1; }
+    .pod     { fill: #171415; stroke: #4a4445; stroke-width: 1; }
+    .box     { fill: #211d1e; stroke-width: 1; }
+    .gold    { stroke: #F4B728; }
+    .blue    { stroke: #3987e5; }
+    .purple  { stroke: #9085e9; }
+    .plain   { stroke: #6f6a6b; }
+    .opt     { stroke-dasharray: 5 4; }
+    .vol     { fill: #171415; stroke: #6f6a6b; stroke-width: 1; }
+    .line    { fill: none; stroke: #a3a3a3; stroke-width: 1.25; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#a3a3a3"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="860" fill="#171415"/>
+
+  <!-- ============================ mode: direct ============================ -->
+  <rect class="panel" x="20" y="20" width="860" height="290" rx="4"/>
+  <text class="mode" x="40" y="52">MODE: DIRECT</text>
+
+  <!-- ztreamer pod -->
+  <rect class="pod" x="40" y="70" width="600" height="118" rx="4"/>
+  <text class="cap" x="56" y="94">ZTREAMER POD</text>
+
+  <rect class="box purple opt" x="56" y="108" width="200" height="64" rx="4"/>
+  <text class="name" x="156" y="136">PIR publisher</text>
+  <text class="sub"  x="156" y="156">sidecar, optional</text>
+
+  <line class="line" x1="258" y1="140" x2="422" y2="140" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="340" y="130">admin RPC</text>
+  <text class="edge mid" x="340" y="159">loopback, cookie</text>
+
+  <rect class="box gold" x="424" y="108" width="200" height="64" rx="4"/>
+  <text class="name" x="524" y="136">ztreamer</text>
+  <text class="sub"  x="524" y="156">+ embedded Zakura</text>
+
+  <!-- volume -->
+  <line class="line" x1="640" y1="140" x2="700" y2="140"/>
+  <path class="vol" d="M700,106 V166 A80,8 0 0 0 860,166 V106"/>
+  <ellipse class="vol" cx="780" cy="106" rx="80" ry="8"/>
+  <text class="name" x="780" y="138">volume</text>
+  <text class="sub"  x="780" y="157">index + Zakura state</text>
+
+  <!-- Zakura snapshot -->
+  <line class="line opt" x1="780" y1="228" x2="780" y2="178" marker-end="url(#arrow)"/>
+  <text class="edge end" x="766" y="208">init container</text>
+  <rect class="box plain opt" x="700" y="228" width="160" height="62" rx="4"/>
+  <text class="name" x="780" y="254">Zakura snapshot</text>
+  <text class="sub"  x="780" y="274">optional restore</text>
+
+  <text class="note" x="40" y="254">One pod and one volume.</text>
+  <text class="note" x="40" y="276">The PIR publisher runs beside the embedded Zakura.</text>
+
+  <!-- ============================ mode: remote ============================ -->
+  <rect class="panel" x="20" y="330" width="860" height="466" rx="4"/>
+  <text class="mode" x="40" y="362">MODE: REMOTE</text>
+
+  <!-- signed ztreamer snapshot -->
+  <rect class="box plain opt" x="56" y="418" width="200" height="64" rx="4"/>
+  <text class="name" x="156" y="446">signed ztreamer</text>
+  <text class="name" x="156" y="466">snapshot</text>
+  <line class="line opt" x1="258" y1="450" x2="406" y2="450" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="332" y="440">index import</text>
+
+  <!-- ztreamer pod -->
+  <rect class="pod" x="408" y="380" width="232" height="118" rx="4"/>
+  <text class="cap" x="424" y="404">ZTREAMER POD</text>
+  <rect class="box gold" x="424" y="418" width="200" height="64" rx="4"/>
+  <text class="name" x="524" y="455">ztreamer</text>
+
+  <!-- volume: index -->
+  <line class="line" x1="640" y1="450" x2="700" y2="450"/>
+  <path class="vol" d="M700,416 V476 A80,8 0 0 0 860,476 V416"/>
+  <ellipse class="vol" cx="780" cy="416" rx="80" ry="8"/>
+  <text class="name" x="780" y="448">volume</text>
+  <text class="sub"  x="780" y="467">index</text>
+
+  <!-- ztreamer to Zakura -->
+  <line class="line" x1="524" y1="498" x2="524" y2="558" marker-end="url(#arrow)"/>
+  <text class="edge" x="538" y="533">JSON-RPC</text>
+
+  <!-- Zakura pod -->
+  <rect class="pod" x="40" y="560" width="600" height="118" rx="4"/>
+  <text class="cap" x="56" y="584">ZAKURA POD</text>
+
+  <rect class="box purple opt" x="56" y="598" width="200" height="64" rx="4"/>
+  <text class="name" x="156" y="626">PIR publisher</text>
+  <text class="sub"  x="156" y="646">sidecar, optional</text>
+
+  <line class="line" x1="258" y1="630" x2="422" y2="630" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="340" y="620">admin RPC</text>
+  <text class="edge mid" x="340" y="649">loopback, cookie</text>
+
+  <rect class="box blue" x="424" y="598" width="200" height="64" rx="4"/>
+  <text class="name" x="524" y="635">Zakura</text>
+
+  <!-- volume: Zakura state -->
+  <line class="line" x1="640" y1="630" x2="700" y2="630"/>
+  <path class="vol" d="M700,596 V656 A80,8 0 0 0 860,656 V596"/>
+  <ellipse class="vol" cx="780" cy="596" rx="80" ry="8"/>
+  <text class="name" x="780" y="628">volume</text>
+  <text class="sub"  x="780" y="647">Zakura state</text>
+
+  <!-- Zakura snapshot -->
+  <line class="line opt" x1="780" y1="716" x2="780" y2="668" marker-end="url(#arrow)"/>
+  <text class="edge end" x="766" y="697">init container</text>
+  <rect class="box plain opt" x="700" y="716" width="160" height="62" rx="4"/>
+  <text class="name" x="780" y="742">Zakura snapshot</text>
+  <text class="sub"  x="780" y="762">optional restore</text>
+
+  <text class="note" x="40" y="742">Two pods. Each pod has its own volume.</text>
+  <text class="note" x="40" y="764">The PIR publisher runs in the Zakura pod.</text>
+
+  <!-- ============================== legend ============================== -->
+  <g transform="translate(20 818)">
+    <rect class="box gold"   x="0"   y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="22"  y="12">ztreamer, the wallet server</text>
+    <rect class="box blue"   x="250" y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="272" y="12">Zakura node</text>
+    <rect class="box purple" x="400" y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="422" y="12">PIR</text>
+    <line class="line opt" x1="500" y1="7" x2="540" y2="7"/>
+    <text class="note" x="550" y="12">optional</text>
+  </g>
+</svg>

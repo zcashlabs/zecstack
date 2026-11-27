@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 400">
+  <title>zecstack by Zcash Labs: a Helm chart for a Zcash wallet server</title>
+
+  <style>
+    .word    { font: 700 168px Sora, ui-sans-serif, system-ui, sans-serif; letter-spacing: -3px; fill: #f4f4f4; }
+    .by      { font: 500 40px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 9px; fill: #a3a3a3; }
+    .tagline { font: 500 32px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 7px; fill: #a3a3a3; }
+    .slash   { fill: #6f6a6b; }
+  </style>
+
+  <!-- Background and a 1 px frame -->
+  <rect width="3000" height="400" fill="#171415"/>
+  <rect x="1" y="1" width="2998" height="398" fill="none" stroke="#363132" stroke-width="2"/>
+
+  <!-- Mark: brand/mark.svg at 1.6x, centre at (250, 200) -->
+  <g transform="translate(170 120) scale(1.6)">
+    <polygon points="50,3 97,50 50,97 3,50"
+             fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linejoin="miter"/>
+    <g fill="#F4B728">
+      <polygon points="50,28 72,39 50,50 28,39"/>
+      <polygon points="28,46.5 50,57.5 72,46.5 72,52.5 50,63.5 28,52.5"/>
+      <polygon points="28,56 50,67 72,56 72,62 50,73 28,62"/>
+    </g>
+  </g>
+
+  <!-- Name -->
+  <text class="word" x="400" y="256">zecstack</text>
+
+  <!-- Divider, then the maker -->
+  <line x1="1290" y1="134" x2="1290" y2="266" stroke="#363132" stroke-width="2"/>
+  <text class="by" x="1370" y="214">BY ZCASH LABS</text>
+
+  <!-- Tagline, set from the right edge -->
+  <text class="tagline" x="2830" y="212" text-anchor="end"><tspan class="slash">//</tspan><tspan dx="24">ZCASH WALLET SERVER ON KUBERNETES</tspan></text>
+</svg>

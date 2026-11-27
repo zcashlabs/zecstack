@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460">
+  <title>Monitoring: a separate, private release where Prometheus scrapes all region releases and the cluster exporters, feeds Grafana and Alertmanager, and Alertmanager sends alerts to Slack</title>
+
+  <style>
+    text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
+    .name    { font-weight: 600; font-size: 15px; text-anchor: middle; }
+    .sub     { font-size: 13px; fill: #a3a3a3; text-anchor: middle; }
+    .note    { font-size: 14px; fill: #a3a3a3; }
+    .mono    { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+    .ink     { fill: #f4f4f4; }
+    .cap     { font: 500 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 2px; fill: #a3a3a3; }
+    .edge    { font: 400 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #a3a3a3; }
+    .end     { text-anchor: end; }
+
+    .cluster { fill: none; stroke: #363132; stroke-width: 1; }
+    .panel   { fill: #211d1e; stroke: #363132; stroke-width: 1; }
+    .src     { fill: #211d1e; stroke-width: 1; }
+    .box     { fill: #171415; stroke-width: 1; }
+    .plain   { stroke: #6f6a6b; }
+    .opt     { stroke-dasharray: 5 4; }
+    .line    { fill: none; stroke: #a3a3a3; stroke-width: 1.25; }
+    .alert   { fill: none; stroke: #d95926; stroke-width: 1.5; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#a3a3a3"/>
+    </marker>
+    <marker id="arrow-alert" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#d95926"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="460" fill="#171415"/>
+
+  <!-- ====================== the cluster: all in this frame is private ====================== -->
+  <rect class="cluster" x="20" y="20" width="740" height="384" rx="4"/>
+  <text class="cap" x="36" y="48">CLUSTER</text>
+
+  <!-- Region releases: the second outline shows that there are many -->
+  <rect class="src plain" x="42" y="104" width="240" height="64" rx="4"/>
+  <rect class="src plain" x="36" y="110" width="240" height="64" rx="4"/>
+  <text class="name" x="156" y="138">Region releases</text>
+  <text class="sub"  x="156" y="158">ztreamer, Zakura, PIR metrics</text>
+
+  <!-- monitoring.cluster: optional -->
+  <rect class="src plain opt" x="36" y="236" width="240" height="84" rx="4"/>
+  <text class="name mono" x="156" y="264">monitoring.cluster</text>
+  <text class="sub"  x="156" y="285">node-exporter, kubelet,</text>
+  <text class="sub"  x="156" y="304">kube-state-metrics, Traefik</text>
+
+  <!-- ================================ monitoring release ================================ -->
+  <rect class="panel" x="390" y="70" width="354" height="310" rx="4"/>
+  <text class="cap" x="406" y="98">MONITORING RELEASE</text>
+  <text class="cap end" x="728" y="98">PRIVATE</text>
+
+  <!-- Scrape: both sources go to Prometheus (drawn after the panel, so the panel does not hide the arrow) -->
+  <path class="line" d="M282,142 H322 V210"/>
+  <path class="line opt" d="M276,278 H322 V210"/>
+  <line class="line" x1="322" y1="210" x2="404" y2="210" marker-end="url(#arrow)"/>
+  <text class="edge" x="332" y="182">scrape</text>
+
+  <rect class="box plain" x="406" y="178" width="120" height="64" rx="4"/>
+  <text class="name" x="466" y="215">Prometheus</text>
+
+  <line class="line" x1="526" y1="210" x2="568" y2="210"/>
+  <path class="line" d="M568,210 V162 H608" marker-end="url(#arrow)"/>
+  <path class="line" d="M568,210 V258 H608" marker-end="url(#arrow)"/>
+
+  <rect class="box plain" x="610" y="130" width="118" height="64" rx="4"/>
+  <text class="name" x="669" y="158">Grafana</text>
+  <text class="sub"  x="669" y="178">6 dashboards</text>
+
+  <rect class="box plain" x="610" y="226" width="118" height="64" rx="4"/>
+  <text class="name" x="669" y="263">Alertmanager</text>
+
+  <text class="note" x="406" y="334">Each metric has the label <tspan class="mono ink">region</tspan>.</text>
+  <text class="note" x="406" y="356">The label <tspan class="mono ink">area</tspan> is optional.</text>
+
+  <!-- ============================ out of the cluster: alerts only ============================ -->
+  <line class="alert" x1="728" y1="258" x2="798" y2="258" marker-end="url(#arrow-alert)"/>
+
+  <rect class="src plain" x="800" y="226" width="80" height="64" rx="4"/>
+  <text class="name" x="840" y="263">Slack</text>
+
+  <!-- ====================================== legend ====================================== -->
+  <g transform="translate(20 430)">
+    <line class="line" x1="0" y1="7" x2="40" y2="7" marker-end="url(#arrow)"/>
+    <text class="note" x="52" y="12">metrics</text>
+    <line class="alert" x1="150" y1="7" x2="190" y2="7" marker-end="url(#arrow-alert)"/>
+    <text class="note" x="202" y="12">alerts, the only data that leaves the cluster</text>
+    <line class="line opt" x1="560" y1="7" x2="600" y2="7"/>
+    <text class="note" x="612" y="12">optional</text>
+  </g>
+</svg>
