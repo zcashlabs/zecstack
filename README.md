@@ -15,6 +15,63 @@ zecstack packages [ztreamer](https://github.com/zcashlabs/ztreamer) with an embe
 - **Contributing & tests:** [DEVELOPMENT.md](DEVELOPMENT.md)
 - **Policies:** [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md)
 
+## Quickstart
+
+### Prerequisites
+
+- Kubernetes 1.28+ with Traefik ingress (k3s bundles both Traefik and `local-path` storage out of the box)
+- [`cert-manager`](https://cert-manager.io/) installed in the cluster for automatic Let's Encrypt TLS
+- A DNS `A`/`AAAA` record pointing your hostname to the node's public IP (unless running with `ingress.enabled: false`)
+
+### Container images
+
+- **`ztreamer`:** Build from the [`ztreamer` Dockerfile](https://github.com/zcashlabs/ztreamer) and push to your container registry, then pin an immutable digest in `image.ref`.
+- **`zakura` (`mode: remote` only):** Official images are published on Docker Hub at [`zakuracore/zakura`](https://hub.docker.com/r/zakuracore/zakura/tags). Pin a version tag or digest in `zakura.image.ref`. In the default `direct` mode, Zakura runs embedded inside `ztreamer`, so no separate Zakura image is required.
+
+### Install
+
+1. Copy [`examples/single-node.yaml`](examples/single-node.yaml) to `my-values.yaml` and set `image.ref`, `host`, and (optionally) `acme.email`. On non-k3s clusters, set `storage.className` to your SSD/NVMe `StorageClass`.
+2. Deploy the chart (leave `acme.environment: staging` on your first install to verify certificate issuance before switching to `production`):
+
+   ```sh
+   # From a local checkout
+   make deps
+   helm upgrade --install zecstack charts/zecstack \
+     -n zecstack --create-namespace \
+     -f my-values.yaml
+   ```
+
+   Tagged releases are also published as an OCI chart to GHCR:
+
+   ```sh
+   helm upgrade --install zecstack oci://ghcr.io/zcashlabs/charts/zecstack \
+     -n zecstack --create-namespace \
+     -f my-values.yaml
+   ```
+
+3. Verify pods, TLS certificate, health check, and gRPC endpoint:
+
+   ```sh
+   kubectl -n zecstack get pods,certificate
+   curl -i -k https://lightwallet.example.com/health
+   grpcurl -insecure lightwallet.example.com:443 cash.z.wallet.sdk.rpc.CompactTxStreamer/GetLightdInfo
+   ```
+
+   Once the staging certificate reports `Ready`, switch `acme.environment` to `production`, re-run `helm upgrade`, and drop `-k` / `-insecure`.
+
+## Hardware and storage sizing
+
+Recommended starting resources for Mainnet (leave headroom for Kubernetes/k3s and Linux page cache):
+
+| Deployment | CPU | Memory | Storage | Notes |
+| --- | --- | --- | --- | --- |
+| Full region (`mode: direct`) | 4+ vCPU | 8+ GiB | 1 TiB NVMe | Single pod storing Zakura archive state + `ztreamer` index |
+| Full region (`mode: remote`) | 4+ vCPU per pod | 8+ GiB per pod | 1 TiB Zakura + 100 GiB index | Separate `ztreamer` and Zakura StatefulSets; schedule independently |
+| Index-only region (`remote.node`) | 1–2 vCPU | 2–4 GiB | 40 GiB SSD | ~18 GB `ztreamer` index only; shares another region's Zakura node |
+| Monitoring (`examples/monitoring.yaml`) | 1–2 vCPU | 2+ GiB | 10 GiB Prometheus + 1 GiB Grafana | 7-day / 8 GB Prometheus retention by default |
+
+Enabling Wallet PIR adds a publisher sidecar (`2`–`4` vCPU, `4`–`8` GiB RAM, `250` GiB storage) and query serving (`2`–`4` vCPU, `4`–`10` GiB RAM, `250` GiB storage).
+
 ## Architecture
 
 ### Deployment modes

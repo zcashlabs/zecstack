@@ -1,0 +1,51 @@
+{{- $name := include "zecstack.name" . -}}
+{{- $ns := .Release.Namespace -}}
+Installed {{ .Chart.Name }} {{ .Chart.Version }} (release {{ .Release.Name }} in namespace {{ $ns }}).
+{{- if .Values.backend.enabled }}
+
+Wallet backend
+  Network: {{ .Values.network }}
+  Mode:    {{ .Values.mode }}{{- if include "zecstack.externalNode" . }} (shared node: {{ .Values.remote.node.release | default .Values.remote.node.url }}){{- end }}
+{{- if .Values.ingress.enabled }}
+{{- $hosts := include "zecstack.hosts" . | fromJsonArray }}
+{{- $firstHost := index $hosts 0 }}
+{{- $staging := ne .Values.acme.environment "production" }}
+
+Public endpoints (TLS via cert-manager, ACME {{ .Values.acme.environment }}):
+{{- range $hosts }}
+  - https://{{ . }}
+{{- end }}
+{{- if and .Values.walletPir.query.enabled .Values.walletPir.query.host }}
+  - https://{{ .Values.walletPir.query.host }} (PIR)
+{{- end }}
+{{- if $staging }}
+
+Note: acme.environment is set to {{ .Values.acme.environment | quote }}. Once the certificate
+is Ready, switch to acme.environment=production for trusted certificates:
+  kubectl -n {{ $ns }} get certificate {{ $name }}
+{{- end }}
+
+Verify the deployment:
+  kubectl -n {{ $ns }} rollout status statefulset/{{ $name }}
+  curl -i{{ if $staging }} -k{{ end }} https://{{ $firstHost }}/health
+  grpcurl{{ if $staging }} -insecure{{ end }} {{ $firstHost }}:443 cash.z.wallet.sdk.rpc.CompactTxStreamer/GetLightdInfo
+{{- else }}
+
+Ingress is disabled. Wallet gRPC is reachable inside the cluster at:
+  {{ $name }}.{{ $ns }}.svc.cluster.local:9067
+{{- end }}
+{{- end }}
+{{- if .Values.monitoring.enabled }}
+
+Monitoring (cluster-private)
+  Port-forward Grafana:
+    kubectl -n {{ $ns }} port-forward svc/{{ .Release.Name }}-grafana 3000:80
+  Read the generated Grafana admin password:
+    kubectl -n {{ $ns }} get secret {{ .Release.Name }}-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+{{- end }}
+
+Useful commands:
+  kubectl -n {{ $ns }} get pods
+{{- if .Values.backend.enabled }}
+  kubectl -n {{ $ns }} logs -f statefulset/{{ $name }}
+{{- end }}

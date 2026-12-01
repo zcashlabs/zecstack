@@ -917,6 +917,61 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class NotesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls._chart = Path(cls._tmp.name) / "chart"
+        shutil.copytree(ROOT / "charts/zecstack", cls._chart)
+        notes_tpl = (cls._chart / "templates/NOTES.txt").read_text()
+        (cls._chart / "templates/notes-render.yaml").write_text(
+            '{{- define "zecstack._notes" -}}\n' + notes_tpl + '\n{{- end -}}\n'
+            'notes: |\n{{ include "zecstack._notes" . | indent 2 }}\n'
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def notes(self, *overrides, defaults=False, release="zecstack", files=()):
+        command = ["helm", "template", release, str(self._chart),
+                   "--namespace", "zecstack", "--show-only", "templates/notes-render.yaml"]
+        if not defaults:
+            command += ["-f", str(ROOT / "examples/single-node.yaml")]
+        for name in files:
+            command += ["-f", str(ROOT / "examples" / name)]
+        for override in overrides:
+            command += ["--set", override]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return yaml.safe_load(result.stdout)["notes"]
+
+    def test_public_staging_and_production_notes(self):
+        staging = self.notes()
+        self.assertIn("https://lightwallet.example.com", staging)
+        self.assertIn("acme.environment=production", staging)
+        self.assertIn("grpcurl -insecure lightwallet.example.com:443", staging)
+        self.assertIn("curl -i -k https://lightwallet.example.com/health", staging)
+
+        prod = self.notes("acme.environment=production")
+        self.assertNotIn("-insecure", prod)
+        self.assertNotIn("curl -i -k", prod)
+        self.assertIn("grpcurl lightwallet.example.com:443", prod)
+        self.assertIn("curl -i https://lightwallet.example.com/health", prod)
+
+    def test_private_and_monitoring_only_notes(self):
+        private = self.notes("ingress.enabled=false", "host=")
+        self.assertIn("zecstack-zecstack.zecstack.svc.cluster.local:9067", private)
+        self.assertNotIn("Public endpoints", private)
+
+        mon = self.notes(defaults=True, release="sentinel", files=["monitoring.yaml"])
+        self.assertIn("port-forward svc/sentinel-grafana 3000:80", mon)
+        self.assertIn("get secret sentinel-grafana", mon)
+        self.assertNotIn("Wallet backend", mon)
+
+
 class DashboardTests(unittest.TestCase):
     def test_dashboard_json_matches_its_generator(self):
         import tempfile
