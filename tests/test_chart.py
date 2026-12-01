@@ -917,6 +917,47 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class NotesTests(unittest.TestCase):
+    def notes(self, *overrides, defaults=False, release="zecstack", files=()):
+        import os
+        command = ["helm", "install", release, str(ROOT / "charts/zecstack"),
+                   "--dry-run=client", "--namespace", "zecstack"]
+        if not defaults:
+            command += ["-f", str(ROOT / "examples/single-node.yaml")]
+        for name in files:
+            command += ["-f", str(ROOT / "examples" / name)]
+        for override in overrides:
+            command += ["--set", override]
+        env = {**os.environ, "KUBECONFIG": os.devnull}
+        result = subprocess.run(command, capture_output=True, text=True, check=False, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\nNOTES:\n", result.stdout)
+        return result.stdout.split("\nNOTES:\n", 1)[1]
+
+    def test_public_staging_and_production_notes(self):
+        staging = self.notes()
+        self.assertIn("https://lightwallet.example.com", staging)
+        self.assertIn("acme.environment=production", staging)
+        self.assertIn("grpcurl -insecure lightwallet.example.com:443", staging)
+        self.assertIn("curl -i -k https://lightwallet.example.com/health", staging)
+
+        prod = self.notes("acme.environment=production")
+        self.assertNotIn("-insecure", prod)
+        self.assertNotIn("curl -i -k", prod)
+        self.assertIn("grpcurl lightwallet.example.com:443", prod)
+        self.assertIn("curl -i https://lightwallet.example.com/health", prod)
+
+    def test_private_and_monitoring_only_notes(self):
+        private = self.notes("ingress.enabled=false", "host=")
+        self.assertIn("zecstack-zecstack.zecstack.svc.cluster.local:9067", private)
+        self.assertNotIn("Public endpoints", private)
+
+        mon = self.notes(defaults=True, release="sentinel", files=["monitoring.yaml"])
+        self.assertIn("port-forward svc/sentinel-grafana 3000:80", mon)
+        self.assertIn("get secret sentinel-grafana", mon)
+        self.assertNotIn("Wallet backend", mon)
+
+
 class DashboardTests(unittest.TestCase):
     def test_dashboard_json_matches_its_generator(self):
         import tempfile
