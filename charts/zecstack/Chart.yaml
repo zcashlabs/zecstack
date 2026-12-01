@@ -1,9 +1,23 @@
 apiVersion: v2
 name: zecstack
-description: Ztreamer with embedded or separate Zakura, TLS via Traefik and cert-manager.
+description: Zcash light-wallet server stack (ztreamer, Zakura, Wallet PIR) on Kubernetes with TLS and monitoring.
 type: application
 version: 0.24.0
 kubeVersion: ">=1.28.0-0"
+home: https://github.com/zcashlabs/zecstack
+sources:
+  - https://github.com/zcashlabs/zecstack
+icon: https://raw.githubusercontent.com/zcashlabs/zecstack/main/brand/mark.svg
+keywords:
+  - zcash
+  - ztreamer
+  - zakura
+  - lightwallet
+  - pir
+  - kubernetes
+maintainers:
+  - name: Zcash Labs
+    url: https://zcashlabs.com
 dependencies:
   - name: prometheus
     version: 29.47.0
