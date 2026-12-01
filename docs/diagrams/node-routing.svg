@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480">
+  <title>Per-node Traefik routing: gRPC goes to the local ztreamer or fails over to any ready ztreamer; /health returns 200 or 503</title>
+
+  <style>
+    text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
+    .name    { font-weight: 600; font-size: 15px; text-anchor: middle; }
+    .sub     { font-size: 13px; fill: #a3a3a3; text-anchor: middle; }
+    .note    { font-size: 14px; fill: #a3a3a3; }
+    .mono    { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+    .cap     { font: 500 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 2px; fill: #a3a3a3; }
+    .path    { font: 500 14px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #f4f4f4; }
+    .edge    { font: 500 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; text-anchor: middle; }
+    .yes     { fill: #199e70; }
+    .no      { fill: #d95926; }
+
+    .panel   { fill: #211d1e; stroke: #363132; stroke-width: 1; }
+    .box     { fill: #171415; stroke-width: 1; }
+    .plain   { stroke: #6f6a6b; }
+    .ok      { stroke: #199e70; }
+    .bad     { stroke: #d95926; }
+    .ask     { fill: #171415; stroke: #a3a3a3; stroke-width: 1; }
+    .line    { fill: none; stroke: #a3a3a3; stroke-width: 1.25; }
+    .line-y  { fill: none; stroke: #199e70; stroke-width: 1.25; }
+    .line-n  { fill: none; stroke: #d95926; stroke-width: 1.25; stroke-dasharray: 6 4; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#a3a3a3"/>
+    </marker>
+    <marker id="arrow-y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#199e70"/>
+    </marker>
+    <marker id="arrow-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#d95926"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="480" fill="#171415"/>
+
+  <!-- Request -->
+  <rect class="box plain" x="20" y="190" width="130" height="64" rx="4"/>
+  <text class="name" x="85" y="218">Request</text>
+  <text class="sub"  x="85" y="238">on a node</text>
+
+  <path class="line" d="M150,222 H175 V128 H214" marker-end="url(#arrow)"/>
+  <path class="line" d="M150,222 H175 V340 H214" marker-end="url(#arrow)"/>
+
+  <!-- ======================= path: CompactTxStreamer gRPC ======================= -->
+  <rect class="panel" x="200" y="20" width="680" height="192" rx="4"/>
+  <text class="cap"  x="216" y="48">PATH</text>
+  <text class="path" x="270" y="48">CompactTxStreamer gRPC</text>
+
+  <rect class="ask" x="216" y="103" width="190" height="50" rx="25"/>
+  <text class="name" x="311" y="133">Local ztreamer ready?</text>
+
+  <line class="line" x1="406" y1="128" x2="480" y2="128"/>
+  <path class="line-y" d="M480,128 V90 H558" marker-end="url(#arrow-y)"/>
+  <text class="edge yes" x="519" y="81">yes</text>
+  <rect class="box ok" x="560" y="60" width="304" height="60" rx="4"/>
+  <text class="name mono" x="712" y="86">Service REL-node</text>
+  <text class="sub"  x="712" y="106">internalTrafficPolicy: Local</text>
+
+  <path class="line-n" d="M480,128 V166 H558" marker-end="url(#arrow-n)"/>
+  <text class="edge no" x="519" y="184">no</text>
+  <rect class="box bad" x="560" y="136" width="304" height="60" rx="4"/>
+  <text class="name mono" x="712" y="162">Service REL-any</text>
+  <text class="sub"  x="712" y="182">any ready ztreamer across regions</text>
+
+  <!-- ============================== path: /health ============================== -->
+  <rect class="panel" x="200" y="232" width="680" height="192" rx="4"/>
+  <text class="cap"  x="216" y="260">PATH</text>
+  <text class="path" x="270" y="260">/health</text>
+
+  <rect class="ask" x="216" y="315" width="190" height="50" rx="25"/>
+  <text class="name" x="311" y="345">Local ztreamer ready?</text>
+
+  <line class="line" x1="406" y1="340" x2="480" y2="340"/>
+  <path class="line-y" d="M480,340 V302 H558" marker-end="url(#arrow-y)"/>
+  <text class="edge yes" x="519" y="293">yes</text>
+  <rect class="box ok" x="560" y="272" width="304" height="60" rx="4"/>
+  <text class="name mono" x="712" y="298">200</text>
+  <text class="sub"  x="712" y="318">GeoDNS keeps region in rotation</text>
+
+  <path class="line-n" d="M480,340 V378 H558" marker-end="url(#arrow-n)"/>
+  <text class="edge no" x="519" y="396">no</text>
+  <rect class="box bad" x="560" y="348" width="304" height="60" rx="4"/>
+  <text class="name mono" x="712" y="374">503</text>
+  <text class="sub"  x="712" y="394">Service REL-down, no endpoints</text>
+
+  <!-- Footnote -->
+  <text class="note" x="20" y="458"><tspan class="mono">REL</tspan> is the Helm release name.</text>
+</svg>

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 386">
+  <title>Index-only region in remote mode connecting to a full region's embedded Zakura node over the cluster network for JSON-RPC and index replication</title>
+
+  <style>
+    text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
+    .name    { font-weight: 600; font-size: 15px; text-anchor: middle; }
+    .sub     { font-size: 13px; fill: #a3a3a3; text-anchor: middle; }
+    .note    { font-size: 14px; fill: #a3a3a3; }
+    .cap     { font: 500 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; letter-spacing: 2px; fill: #a3a3a3; }
+    .rel     { font: 500 14px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #f4f4f4; }
+    .edge    { font: 400 13px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; fill: #a3a3a3; }
+    .svc     { fill: #f4f4f4; }
+    .mid     { text-anchor: middle; }
+    .end     { text-anchor: end; }
+
+    .panel   { fill: #211d1e; stroke: #363132; stroke-width: 1; }
+    .box     { fill: #171415; stroke-width: 1; }
+    .gold    { stroke: #F4B728; }
+    .vol     { fill: #171415; stroke: #6f6a6b; stroke-width: 1; }
+    .line    { fill: none; stroke: #a3a3a3; stroke-width: 1.25; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0,1 L10,5 L0,9 z" fill="#a3a3a3"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="386" fill="#171415"/>
+
+  <!-- ====================== release tyo: the small region, mode remote ====================== -->
+  <rect class="panel" x="20" y="20" width="270" height="310" rx="4"/>
+  <text class="cap" x="36" y="48">RELEASE</text>
+  <text class="rel" x="116" y="48">tyo</text>
+  <text class="cap end" x="274" y="48">MODE: REMOTE</text>
+
+  <rect class="box gold" x="36" y="70" width="238" height="64" rx="4"/>
+  <text class="name" x="155" y="98">ztreamer</text>
+  <text class="sub"  x="155" y="118">index only</text>
+
+  <!-- volume: small -->
+  <line class="line" x1="155" y1="134" x2="155" y2="172"/>
+  <path class="vol" d="M75,180 V220 A80,8 0 0 0 235,220 V180"/>
+  <ellipse class="vol" cx="155" cy="180" rx="80" ry="8"/>
+  <text class="name" x="155" y="210">volume</text>
+  <text class="sub"  x="155" y="250">index (~18 GB on Mainnet)</text>
+
+  <text class="note" x="36" y="290">No local Zakura pod.</text>
+  <text class="note" x="36" y="312">No chain-state volume.</text>
+
+  <!-- ====================== release jp: the full region, mode direct ====================== -->
+  <rect class="panel" x="610" y="20" width="270" height="310" rx="4"/>
+  <text class="cap" x="626" y="48">RELEASE</text>
+  <text class="rel" x="706" y="48">jp</text>
+  <text class="cap end" x="864" y="48">MODE: DIRECT</text>
+
+  <rect class="box gold" x="626" y="70" width="238" height="64" rx="4"/>
+  <text class="name" x="745" y="98">ztreamer</text>
+  <text class="sub"  x="745" y="118">+ embedded Zakura</text>
+
+  <!-- volume: large -->
+  <line class="line" x1="745" y1="134" x2="745" y2="172"/>
+  <path class="vol" d="M665,180 V300 A80,8 0 0 0 825,300 V180"/>
+  <ellipse class="vol" cx="745" cy="180" rx="80" ry="8"/>
+  <text class="name" x="745" y="240">volume</text>
+  <text class="sub"  x="745" y="260">index + Zakura state</text>
+
+  <!-- ================= the small release uses the full release (both arrows) ================= -->
+  <text class="edge mid" x="450" y="82">JSON-RPC: <tspan class="svc">jp-zecstack-rpc:8232</tspan></text>
+  <line class="line" x1="274" y1="92" x2="624" y2="92" marker-end="url(#arrow)"/>
+
+  <line class="line" x1="274" y1="112" x2="624" y2="112" marker-end="url(#arrow)"/>
+  <text class="edge mid" x="450" y="131">index replication: <tspan class="svc">jp-zecstack:9067</tspan></text>
+
+  <text class="note mid" x="450" y="204">All pod traffic stays on</text>
+  <text class="note mid" x="450" y="226">the cluster network.</text>
+
+  <!-- ====================================== legend ====================================== -->
+  <g transform="translate(20 356)">
+    <rect class="box gold" x="0" y="0" width="14" height="14" rx="2"/>
+    <text class="note" x="22" y="12">ztreamer (wallet server)</text>
+    <line class="line" x1="250" y1="7" x2="290" y2="7" marker-end="url(#arrow)"/>
+    <text class="note" x="302" y="12">remote release calls full release</text>
+    <text class="note end" x="860" y="12">volumes not to scale</text>
+  </g>
+</svg>
