@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 860">
-  <title>The pods of zecstack in direct mode (one pod with an embedded Zakura node) and in remote mode (a ztreamer pod and a Zakura pod)</title>
+  <title>zecstack pod layouts in direct mode (single pod with embedded Zakura) and remote mode (separate ztreamer and Zakura pods)</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -67,8 +67,8 @@
   <text class="name" x="780" y="254">Zakura snapshot</text>
   <text class="sub"  x="780" y="274">optional restore</text>
 
-  <text class="note" x="40" y="254">One pod and one volume.</text>
-  <text class="note" x="40" y="276">The PIR publisher runs beside the embedded Zakura.</text>
+  <text class="note" x="40" y="254">Single pod, single volume.</text>
+  <text class="note" x="40" y="276">PIR publisher runs as a sidecar beside the embedded Zakura node.</text>
 
   <!-- ============================ mode: remote ============================ -->
   <rect class="panel" x="20" y="330" width="860" height="466" rx="4"/>
@@ -127,13 +127,13 @@
   <text class="name" x="780" y="742">Zakura snapshot</text>
   <text class="sub"  x="780" y="762">optional restore</text>
 
-  <text class="note" x="40" y="742">Two pods. Each pod has its own volume.</text>
-  <text class="note" x="40" y="764">The PIR publisher runs in the Zakura pod.</text>
+  <text class="note" x="40" y="742">Separate pods and volumes for ztreamer and Zakura.</text>
+  <text class="note" x="40" y="764">PIR publisher runs as a sidecar in the Zakura pod.</text>
 
   <!-- ============================== legend ============================== -->
   <g transform="translate(20 818)">
     <rect class="box gold"   x="0"   y="0" width="14" height="14" rx="2"/>
-    <text class="note" x="22"  y="12">ztreamer, the wallet server</text>
+    <text class="note" x="22"  y="12">ztreamer (wallet server)</text>
     <rect class="box blue"   x="250" y="0" width="14" height="14" rx="2"/>
     <text class="note" x="272" y="12">Zakura node</text>
     <rect class="box purple" x="400" y="0" width="14" height="14" rx="2"/>

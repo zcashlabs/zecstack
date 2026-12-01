@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480">
-  <title>How Traefik on a node routes a request: gRPC goes to the local ztreamer or, when it is not ready, to a ready ztreamer of any region; /health gives 200 or 503</title>
+  <title>Per-node Traefik routing: gRPC goes to the local ztreamer or fails over to any ready ztreamer; /health returns 200 or 503</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -68,7 +68,7 @@
   <text class="edge no" x="519" y="184">no</text>
   <rect class="box bad" x="560" y="136" width="304" height="60" rx="4"/>
   <text class="name mono" x="712" y="162">Service REL-any</text>
-  <text class="sub"  x="712" y="182">a ready ztreamer of any region</text>
+  <text class="sub"  x="712" y="182">any ready ztreamer across regions</text>
 
   <!-- ============================== path: /health ============================== -->
   <rect class="panel" x="200" y="232" width="680" height="192" rx="4"/>
@@ -83,7 +83,7 @@
   <text class="edge yes" x="519" y="293">yes</text>
   <rect class="box ok" x="560" y="272" width="304" height="60" rx="4"/>
   <text class="name mono" x="712" y="298">200</text>
-  <text class="sub"  x="712" y="318">GeoDNS keeps the region</text>
+  <text class="sub"  x="712" y="318">GeoDNS keeps region in rotation</text>
 
   <path class="line-n" d="M480,340 V378 H558" marker-end="url(#arrow-n)"/>
   <text class="edge no" x="519" y="396">no</text>
@@ -92,5 +92,5 @@
   <text class="sub"  x="712" y="394">Service REL-down, no endpoints</text>
 
   <!-- Footnote -->
-  <text class="note" x="20" y="458"><tspan class="mono">REL</tspan> is the name of the release.</text>
+  <text class="note" x="20" y="458"><tspan class="mono">REL</tspan> is the Helm release name.</text>
 </svg>

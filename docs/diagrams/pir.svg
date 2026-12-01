@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480">
-  <title>The PIR path: the PIR publisher reads the Zakura node and sends publications to PIR query and to the Enhance workers; the wallet reaches PIR query and the Enhance ingress</title>
+  <title>Wallet PIR flow: the PIR publisher reads Zakura and pushes publications to PIR query and Enhance workers; wallets connect to PIR query and Enhance ingress</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -55,14 +55,14 @@
 
   <!-- PIR paths -->
   <path class="line" d="M140,290 H170 V222 H378" marker-end="url(#arrow)"/>
-  <text class="edge mid" x="274" y="212">PIR paths, on each host</text>
+  <text class="edge mid" x="274" y="212">PIR routes (any host)</text>
 
   <rect class="box gold" x="380" y="190" width="170" height="64" rx="4"/>
   <text class="name" x="465" y="227">PIR query</text>
 
   <!-- Enhance path -->
   <path class="line" d="M140,314 H170 V382 H288" marker-end="url(#arrow)"/>
-  <text class="edge mid" x="229" y="402">Enhance path</text>
+  <text class="edge mid" x="229" y="402">Enhance routes</text>
 
   <rect class="box gold" x="290" y="350" width="160" height="64" rx="4"/>
   <text class="name" x="370" y="387">Enhance ingress</text>
@@ -80,7 +80,7 @@
   <!-- ==================================== legend ==================================== -->
   <g transform="translate(20 446)">
     <rect class="box gold"   x="0"   y="0" width="14" height="14" rx="2"/>
-    <text class="note" x="22"  y="12">the wallet connects here</text>
+    <text class="note" x="22"  y="12">public wallet endpoint</text>
     <rect class="box blue"   x="230" y="0" width="14" height="14" rx="2"/>
     <text class="note" x="252" y="12">Zakura node</text>
     <rect class="box purple" x="380" y="0" width="14" height="14" rx="2"/>

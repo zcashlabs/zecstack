@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460">
-  <title>Monitoring: a separate, private release where Prometheus scrapes all region releases and the cluster exporters, feeds Grafana and Alertmanager, and Alertmanager sends alerts to Slack</title>
+  <title>Monitoring architecture: a private release scrapes regional and cluster metrics into Prometheus for Grafana and Alertmanager, sending only alerts to Slack</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -76,8 +76,8 @@
   <rect class="box plain" x="610" y="226" width="118" height="64" rx="4"/>
   <text class="name" x="669" y="263">Alertmanager</text>
 
-  <text class="note" x="406" y="334">Each metric has the label <tspan class="mono ink">region</tspan>.</text>
-  <text class="note" x="406" y="356">The label <tspan class="mono ink">area</tspan> is optional.</text>
+  <text class="note" x="406" y="334">All metrics carry a <tspan class="mono ink">region</tspan> label.</text>
+  <text class="note" x="406" y="356">The <tspan class="mono ink">area</tspan> label is optional.</text>
 
   <!-- ============================ out of the cluster: alerts only ============================ -->
   <line class="alert" x1="728" y1="258" x2="798" y2="258" marker-end="url(#arrow-alert)"/>
@@ -90,7 +90,7 @@
     <line class="line" x1="0" y1="7" x2="40" y2="7" marker-end="url(#arrow)"/>
     <text class="note" x="52" y="12">metrics</text>
     <line class="alert" x1="150" y1="7" x2="190" y2="7" marker-end="url(#arrow-alert)"/>
-    <text class="note" x="202" y="12">alerts, the only data that leaves the cluster</text>
+    <text class="note" x="202" y="12">alerts (only data leaving the cluster)</text>
     <line class="line opt" x1="560" y1="7" x2="600" y2="7"/>
     <text class="note" x="612" y="12">optional</text>
   </g>

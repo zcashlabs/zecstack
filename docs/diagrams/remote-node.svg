@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 386">
-  <title>A small region in remote mode keeps only the ztreamer index and uses the embedded Zakura node of a full region in the same cluster, for JSON-RPC and for index replication</title>
+  <title>Index-only region in remote mode connecting to a full region's embedded Zakura node over the cluster network for JSON-RPC and index replication</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -44,10 +44,10 @@
   <path class="vol" d="M75,180 V220 A80,8 0 0 0 235,220 V180"/>
   <ellipse class="vol" cx="155" cy="180" rx="80" ry="8"/>
   <text class="name" x="155" y="210">volume</text>
-  <text class="sub"  x="155" y="250">index, about 18 GB on Mainnet</text>
+  <text class="sub"  x="155" y="250">index (~18 GB on Mainnet)</text>
 
-  <text class="note" x="36" y="290">No Zakura pod.</text>
-  <text class="note" x="36" y="312">No Zakura volume.</text>
+  <text class="note" x="36" y="290">No local Zakura pod.</text>
+  <text class="note" x="36" y="312">No chain-state volume.</text>
 
   <!-- ====================== release jp: the full region, mode direct ====================== -->
   <rect class="panel" x="610" y="20" width="270" height="310" rx="4"/>
@@ -73,15 +73,15 @@
   <line class="line" x1="274" y1="112" x2="624" y2="112" marker-end="url(#arrow)"/>
   <text class="edge mid" x="450" y="131">index replication: <tspan class="svc">jp-zecstack:9067</tspan></text>
 
-  <text class="note mid" x="450" y="204">The pods talk over</text>
+  <text class="note mid" x="450" y="204">All pod traffic stays on</text>
   <text class="note mid" x="450" y="226">the cluster network.</text>
 
   <!-- ====================================== legend ====================================== -->
   <g transform="translate(20 356)">
     <rect class="box gold" x="0" y="0" width="14" height="14" rx="2"/>
-    <text class="note" x="22" y="12">ztreamer, the wallet server</text>
+    <text class="note" x="22" y="12">ztreamer (wallet server)</text>
     <line class="line" x1="250" y1="7" x2="290" y2="7" marker-end="url(#arrow)"/>
-    <text class="note" x="302" y="12">the small release calls the full release</text>
-    <text class="note end" x="860" y="12">volume height is not to scale</text>
+    <text class="note" x="302" y="12">remote release calls full release</text>
+    <text class="note end" x="860" y="12">volumes not to scale</text>
   </g>
 </svg>

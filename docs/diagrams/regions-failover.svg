@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440">
-  <title>A wallet gets the nearest healthy region from GeoDNS; Traefik on a node sends the request to the ztreamer of another region when the local ztreamer is not ready</title>
+  <title>GeoDNS routes wallets to the nearest healthy region; Traefik fails over to another region if the local ztreamer is unready</title>
 
   <style>
     text     { font: 400 14px Manrope, ui-sans-serif, system-ui, sans-serif; fill: #f4f4f4; }
@@ -37,7 +37,7 @@
   <text class="name" x="135" y="59">Wallet</text>
 
   <line class="line" x1="135" y1="84" x2="135" y2="148" marker-end="url(#arrow)"/>
-  <text class="edge" x="149" y="121">DNS: shared name</text>
+  <text class="edge" x="149" y="121">DNS (shared hostname)</text>
 
   <!-- GeoDNS -->
   <rect class="box plain" x="20" y="150" width="230" height="68" rx="4"/>
@@ -80,10 +80,10 @@
   <!-- Legend -->
   <g transform="translate(20 330)">
     <line class="line" x1="0" y1="7" x2="40" y2="7" marker-end="url(#arrow)"/>
-    <text class="note" x="52" y="12">usual path</text>
+    <text class="note" x="52" y="12">normal path</text>
     <line class="fail" x1="0" y1="35" x2="40" y2="35" marker-end="url(#arrow-fail)"/>
     <text class="note" x="52" y="40">failover path</text>
     <rect class="box gold" x="13" y="56" width="14" height="14" rx="2"/>
-    <text class="note" x="52" y="68">ztreamer, the wallet server</text>
+    <text class="note" x="52" y="68">ztreamer (wallet server)</text>
   </g>
 </svg>

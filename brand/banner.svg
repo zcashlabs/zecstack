@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 400">
-  <title>zecstack by Zcash Labs: a Helm chart for a Zcash wallet server</title>
+  <title>zecstack by Zcash Labs: Helm chart for running a Zcash wallet server on Kubernetes</title>
 
   <style>
     .word    { font: 700 168px Sora, ui-sans-serif, system-ui, sans-serif; letter-spacing: -3px; fill: #f4f4f4; }

@@ -1,79 +1,55 @@
 # Privacy
 
-A wallet that asks a server for blocks tells that server something about
-itself. This document says what this chart records, what it does not record,
-and who else can see something.
+When a Zcash wallet queries a server for blocks or transactions, that server can observe network-level and request metadata. This document explains what a default `zecstack` deployment logs and retains, what it avoids recording, and what remains visible to the operator and third-party infrastructure providers.
 
-## What the chart records
+## What the chart logs and retains
 
-| Part | What it writes | How long |
-|---|---|---|
-| ztreamer | Node sync and mempool messages, at `warn` by default (`logs.level`) | The container log files, which the kubelet rotates |
-| PIR pods | The same level, from `logs.level` | The container log files |
-| Traefik | No access log. The level is the operator's choice | The container log files |
-| Prometheus | Metrics only, with no label for a client | 7 days, or 8 GB |
-| Host journal | Messages of the operating system and of k3s | The operator's choice |
+| Component | What is recorded | Retention |
+| --- | --- | --- |
+| `ztreamer` | Node sync and mempool diagnostics, controlled by `logs.level` (defaults to `warn`) | Container log files, rotated by kubelet |
+| PIR pods | Service diagnostics at the same `logs.level` | Container log files, rotated by kubelet |
+| Traefik | No access logs; error log level is configured by the operator | Container log files, rotated by kubelet |
+| Prometheus | Aggregate service and host metrics only, with no per-client labels | 7 days or 8 GB, whichever comes first |
+| Host journal | OS and k3s system messages | Operator-configured |
 
 ## What the chart does not record
 
-- **No client IP address.** Wallet TLS ends in the Traefik pod on the node, so
-  the ztreamer process sees the address of that pod, not the address of the
-  wallet. Only a reverse-proxy access log could hold a wallet address, and the
-  chart does not turn one on.
-- **No request.** A block range, a transaction ID from `GetTransaction`, and an
-  address are arguments of a request. No part of the chart writes them.
-- **No DNS query log**, and no query log in the cluster DNS.
-- **No analytics**, no error reporting service, and no log shipping to another
-  company.
+- **Client IP addresses.** Wallet TLS terminates at Traefik on the node, so `ztreamer` only sees the Traefik pod's IP address, not the client's. Client IPs would only be written if Traefik access logging were enabled, and the chart leaves it off.
+- **Wallet request arguments.** Requested block ranges, `GetTransaction` transaction IDs, and transparent addresses are never written to logs by any component in the chart.
+- **DNS queries.** Cluster DNS query logging is not enabled.
+- **Analytics and external telemetry.** The chart includes no analytics, crash reporting, or log shipping to third-party services.
 
-Measured on a 13-region deployment over 24 hours: no wallet address in any log
-of ztreamer or Traefik.
+In a 24-hour audit of a 13-region deployment, no client IP addresses appeared in `ztreamer` or Traefik logs.
 
-Keep `logs.level` at `warn` for the least logging. A higher level, for example
-`info` or `debug`, writes more about the node, but still writes no request and
-no client address.
+Leave `logs.level` at `warn` to keep logging minimal. Raising it to `info` or `debug` adds node diagnostics for troubleshooting, but still does not log client IP addresses or wallet request parameters.
 
-## What an operator can still see
+## What an operator can still observe
 
-An operator holds the hosts, so an operator can read the memory and the disk of
-the process that ends the TLS. A wallet trusts the operator of the server it
-chooses. Two things reduce what an operator learns:
+Anyone who controls the host can inspect memory and disk on the machine terminating TLS, so connecting to a public wallet server still involves trusting its operator with transport-level metadata. Two features reduce how much any single operator can learn:
 
-- Wallet PIR. A PIR request hides which record the wallet asked for.
-- More than one region, because a wallet can change the server it uses.
+- **Wallet PIR** hides which specific records a wallet is retrieving.
+- **Multi-region deployments** allow wallets to rotate across servers rather than sending all queries to one location.
 
-## What other companies can see
+## Third-party visibility
 
-| Company | What it learns |
-|---|---|
-| The DNS provider | The resolver that asked for the name, and the subnet of the client if the resolver sends ECS. The load balancer is DNS only, so wallet traffic does not pass through it |
-| The hosting provider | It holds the machine. For a virtual machine it also holds the hypervisor |
-| The certificate authority | The public names, which certificate transparency logs make public anyway |
-| The private network provider | Metadata of the operator's own hosts. Traffic between hosts stays encrypted |
+| Provider | What it can observe |
+| --- | --- |
+| DNS provider | The recursive resolver looking up the hostname, plus the client subnet if that resolver forwards EDNS Client Subnet (ECS). Because load balancing is DNS-only, wallet traffic does not pass through the DNS provider. |
+| Hosting provider | Controls the underlying machine (and the hypervisor, for virtual machines). |
+| Certificate authority | The public hostnames on issued certificates, which are already published in Certificate Transparency logs. |
+| Private network provider | Connection metadata between the operator's own hosts. Inter-host cluster traffic remains encrypted. |
 
 ## Tor
 
-The chart does not block a Tor exit, and it has no rate limit and no country
-rule. A Tor user reaches a region like any other client. GeoDNS answers for the
-place of the exit, not the place of the user. The chart publishes no onion
-service.
+The chart does not block Tor exit nodes and enforces no IP-based rate limits or country restrictions. Tor clients connect like any other user; GeoDNS resolves based on the exit node's location rather than the user's. The chart does not publish an onion service.
 
-## Snapshot trust
+## Snapshot integrity
 
-A new region can start from a snapshot instead of a sync from the first block.
+New regions can bootstrap from snapshots instead of syncing from genesis. The two snapshot mechanisms carry different verification guarantees:
 
-- The ztreamer index snapshot has an Ed25519 signature. The import refuses a
-  manifest that the key did not sign, and a manifest of another network or
-  another genesis block. Each range is then verified against the node: the
-  import rebuilds the hash chain and the note commitment trees, the node
-  attests the roots of each epoch, and the import compares 2 blocks of every
-  1,000 byte for byte.
-- The Zakura state archive is weaker. It is a file over HTTPS with a SHA-256
-  that the operator sets in the values. There is no signature. The node
-  validates every block it gets after the restore.
+- **`ztreamer` index snapshots** are signed with an Ed25519 key. During import, `ztreamer` rejects any manifest with an invalid signature, a different network, or a mismatched genesis block. Each imported range is then verified against the Zakura node: `ztreamer` rebuilds the hash chain and note commitment trees, checks epoch roots against the node, and compares 2 of every 1,000 blocks byte for byte.
+- **Zakura state archives** carry a weaker guarantee. They are downloaded over HTTPS and verified against a SHA-256 digest set by the operator in `values.yaml`, without a cryptographic signature. After restore, Zakura validates all newly received blocks as usual.
 
-## Changes
+## Scope of this document
 
-This document describes the chart in this repository. An operator can change
-the behaviour with the values, so ask the operator of a server what that server
-records.
+This document describes the default behavior of the chart in this repository. Operators can change logging and ingress behavior through Helm values, so check the policy of the specific server you use.
