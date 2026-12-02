@@ -39,7 +39,8 @@
         "enabled",
         "interval",
         "timeout",
-        "clusterDomain"
+        "clusterDomain",
+        "drainSeconds"
       ],
       "properties": {
         "enabled": {
@@ -56,6 +57,10 @@
         "clusterDomain": {
           "type": "string",
           "minLength": 1
+        },
+        "drainSeconds": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

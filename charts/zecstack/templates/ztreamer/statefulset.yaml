@@ -129,6 +129,12 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
           {{- end }}
+          {{- if and .Values.failover.enabled (gt (int .Values.failover.drainSeconds) 0) }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.failover.drainSeconds }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:

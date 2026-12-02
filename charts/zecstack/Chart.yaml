@@ -2,7 +2,7 @@ apiVersion: v2
 name: zecstack
 description: Zcash light-wallet server stack (ztreamer, Zakura, Wallet PIR) on Kubernetes with TLS and monitoring.
 type: application
-version: 0.24.0
+version: 0.25.0
 kubeVersion: ">=1.28.0-0"
 home: https://github.com/zcashlabs/zecstack
 sources:

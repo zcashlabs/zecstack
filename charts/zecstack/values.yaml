@@ -53,6 +53,13 @@ failover:
   interval: 5s
   timeout: 3s
   clusterDomain: cluster.local
+  # Seconds to sleep in a native Kubernetes preStop hook before ztreamerd
+  # receives SIGTERM (requires Kubernetes 1.29+; works on distroless with no
+  # shell). Gives Kubernetes time to remove the pod from Service Endpoints and
+  # Traefik time to fail /health and shift traffic to another region before
+  # shutdown. Applied only when failover.enabled is true; set to 0 to disable
+  # (for example, on Kubernetes 1.28).
+  drainSeconds: 10
 
 # ztreamer freshness. ztreamer's gRPC health (grpc.health.v1) is NOT_SERVING
 # when the header time of its newest served block is older than maxTipAge, or

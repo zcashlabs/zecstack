@@ -516,6 +516,15 @@ class FailoverTests(unittest.TestCase):
         # Without PIR, nothing is left for the Ingress.
         self.assertFalse([d for d in docs if d["kind"] == "Ingress"])
 
+    def ztreamer(self, *overrides, release="ap"):
+        result = render(*overrides, release=release)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sts = next(
+            d for d in yaml.safe_load_all(result.stdout)
+            if d and d["kind"] == "StatefulSet" and d["metadata"]["name"] == f"{release}-zecstack"
+        )
+        return next(c for c in sts["spec"]["template"]["spec"]["containers"] if c["name"] == "ztreamer")
+
     def test_no_failover_objects_by_default(self):
         result = render()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -525,6 +534,19 @@ class FailoverTests(unittest.TestCase):
         health = [p for p in ingress["spec"]["rules"][0]["http"]["paths"] if p["path"] == "/health"]
         self.assertEqual(health[0]["backend"]["service"]["name"], "zecstack-zecstack")
         self.assertNotEqual(render("failover.enabled=yes").returncode, 0)
+
+    def test_prestop_drain_hook(self):
+        self.assertNotIn("lifecycle", self.ztreamer("failover.enabled=false"))
+        self.assertEqual(
+            self.ztreamer("failover.enabled=true")["lifecycle"],
+            {"preStop": {"sleep": {"seconds": 10}}},
+        )
+        self.assertNotIn("lifecycle", self.ztreamer("failover.enabled=true", "failover.drainSeconds=0"))
+        self.assertEqual(
+            self.ztreamer("failover.enabled=true", "failover.drainSeconds=15")["lifecycle"],
+            {"preStop": {"sleep": {"seconds": 15}}},
+        )
+        self.assertNotEqual(render("failover.enabled=true", "failover.drainSeconds=-1").returncode, 0)
 
 
 class FreshnessTests(unittest.TestCase):
