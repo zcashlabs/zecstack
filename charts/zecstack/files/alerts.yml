@@ -91,6 +91,20 @@ groups:
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.node }} uses {{ $value | humanizePercentage }} of its memory."}
+      # Host clock sync (node-exporter timex collector; chrony needs rtcsync so the kernel clears STA_UNSYNC).
+      - alert: HostClockNotSynced
+        expr: min by (region, node) (node_timex_sync_status) == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node }}: host clock is not synchronized with NTP."}
+      - alert: HostClockDriftHigh
+        expr: |
+          max by (region, node) (abs(node_timex_offset_seconds)) > 0.05
+          or max by (region, node) (node_timex_estimated_error_seconds) > 0.05
+          or max by (region, node) (node_timex_maxerror_seconds) > 0.5
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node }}: host clock drift or uncertainty is {{ $value | humanizeDuration }}."}
       - alert: KubeNodeNotReady
         expr: max by (node) (kube_node_status_condition{condition="Ready",status="true"}) == 0
         for: 5m
