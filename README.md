@@ -25,12 +25,12 @@ zecstack packages [ztreamer](https://github.com/zcashlabs/ztreamer) with an embe
 
 ### Container images
 
-- **`ztreamer`:** Build from the [`ztreamer` Dockerfile](https://github.com/zcashlabs/ztreamer) and push to your container registry, then pin an immutable digest in `image.ref`.
-- **`zakura` (`mode: remote` only):** Official images are published on Docker Hub at [`zakuracore/zakura`](https://hub.docker.com/r/zakuracore/zakura/tags). Pin a version tag or digest in `zakura.image.ref`. In the default `direct` mode, Zakura runs embedded inside `ztreamer`, so no separate Zakura image is required.
+- **`ztreamer`:** Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`, embedding Zakura 1.9.0) are published to GHCR at [`ghcr.io/zcashlabs/ztreamer`](https://github.com/zcashlabs/ztreamer/pkgs/container/ztreamer). The chart defaults `image.ref` to `ztreamer` v0.3.0 pinned by immutable digest.
+- **`zakura` (`mode: remote` only):** Official images are published on Docker Hub at [`zakuracore/zakura`](https://hub.docker.com/r/zakuracore/zakura/tags). The chart defaults `zakura.image.ref` to Zakura 1.9.0 pinned by immutable digest. In the default `direct` mode, Zakura runs embedded inside `ztreamer`, so no separate Zakura image is required.
 
 ### Install
 
-1. Copy [`examples/single-node.yaml`](examples/single-node.yaml) to `my-values.yaml` and set `image.ref`, `host`, and (optionally) `acme.email`. On non-k3s clusters, set `storage.className` to your SSD/NVMe `StorageClass`.
+1. Copy [`examples/single-node.yaml`](examples/single-node.yaml) to `my-values.yaml` and set `host` and (optionally) `acme.email` (override `image.ref` only if you want a custom build). On non-k3s clusters, set `storage.className` to your SSD/NVMe `StorageClass`.
 2. Deploy the chart (leave `acme.environment: staging` on your first install to verify certificate issuance before switching to `production`):
 
    ```sh

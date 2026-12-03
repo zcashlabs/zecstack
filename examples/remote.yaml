@@ -5,7 +5,7 @@ remote:
   replicateFrom: https://snapshot.ztreamer.sh/mainnet
 zakura:
   image:
-    ref: registry.example.com/your-team/zakura:YOUR-IMMUTABLE-TAG
+    ref: zakuracore/zakura:1.9.0@sha256:b866f34987aac997fcce522a91a6ab11cf92c8e5075cf64f222c648344c4d20e
   storage:
     size: 1Ti
 # In remote mode this volume holds only the ztreamer index.
