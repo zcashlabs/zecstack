@@ -808,8 +808,12 @@ class RemoteNodeTests(unittest.TestCase):
                      ["--set", "remote.replicateFrom=http//bad"]):
             with self.subTest(args=args):
                 self.assertTrue(self.fails("tyo", *remote, *args, files=["region-remote-node.yaml"]))
-        # Without remote.node, remote mode still needs a Zakura image and replicateFrom.
-        self.assertTrue(self.fails("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067"))
+        # Without remote.node, remote mode still requires a non-empty Zakura image and replicateFrom.
+        self.assertTrue(self.fails("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067",
+                                   "--set", "zakura.image.ref="))
+        docs = self.docs("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067")
+        zakura_sts = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "tyo-zecstack-zakura")
+        self.assertIn("zakuracore/zakura:1.9.0@sha256:", zakura_sts["spec"]["template"]["spec"]["containers"][0]["image"])
 
     def test_source_serves_node_rpc_only_to_its_clients(self):
         for network, port in (("Mainnet", 8232), ("Testnet", 18232)):

@@ -1,6 +1,6 @@
-# Required: an image built from ztreamer's Dockerfile; prefer an immutable digest.
+# Official multi-arch (amd64 + arm64) ztreamer image embedding Zakura 1.9.0.
 image:
-  ref: ""
+  ref: ghcr.io/zcashlabs/ztreamer:0.3.0@sha256:0fc2975a1debc0f78e705df03a66250541ac39f8bba4a6e68c989a57b4ecdbb9
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -132,7 +132,7 @@ placement:
 # `resources` and `placement` (above) cover the node and the PIR publisher too.
 zakura:
   image:
-    ref: ""
+    ref: zakuracore/zakura:1.9.0@sha256:b866f34987aac997fcce522a91a6ab11cf92c8e5075cf64f222c648344c4d20e
     pullPolicy: IfNotPresent
   storage:
     className: local-path

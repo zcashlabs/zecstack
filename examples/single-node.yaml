@@ -1,6 +1,6 @@
-# Copy to my-values.yaml and replace these three deployment-specific values.
+# Copy to my-values.yaml and replace the deployment-specific values below.
 image:
-  ref: registry.example.com/your-team/ztreamer:YOUR-IMMUTABLE-TAG
+  ref: ghcr.io/zcashlabs/ztreamer:0.3.0@sha256:0fc2975a1debc0f78e705df03a66250541ac39f8bba4a6e68c989a57b4ecdbb9
 host: lightwallet.example.com
 acme:
   email: you@example.com
