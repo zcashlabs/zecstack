@@ -915,7 +915,7 @@ class AlertTests(unittest.TestCase):
                          ["fra-alertmanager:9093"])
         rules = yaml.safe_load(maps["fra-zecstack-prometheus"]["alerts.yml"])["groups"][0]["rules"]
         self.assertTrue({"ZtreamerDown", "ZakuraBehindTip", "PublisherStale", "PirProductNotReady",
-                         "HighServerErrorRate"} <= {r["alert"] for r in rules})
+                         "HighServerErrorRate", "HostClockNotSynced", "HostClockDriftHigh"} <= {r["alert"] for r in rules})
         self.assertTrue(all(r["labels"]["severity"] in ("warning", "critical") for r in rules))
         receiver = yaml.safe_load(maps["fra-alertmanager"]["alertmanager.yml"])["receivers"][0]
         self.assertEqual(receiver["slack_configs"][0]["api_url_file"], "/etc/alertmanager/slack/url")
