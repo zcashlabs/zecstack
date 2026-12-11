@@ -21,15 +21,20 @@ from pathlib import Path
 DS = {"type": "prometheus", "uid": "zecstack-prometheus"}
 
 # Traefik service label: "<namespace>-<service>-<port>@kubernetes". Drop the provider suffix.
-WALLET = 'service!~".*acme-http-solver.*"'
+# Exclude *-testnet-* services from Mainnet panels; Testnet has its own section.
+WALLET = 'service!~".*acme-http-solver.*|.*-testnet-.*"'
 # The lightwalletd services get wallet gRPC and the load balancer health checks (GET /health).
 # The Traefik label protocol="grpc" selects the wallet calls.
-GRPC_SVC = 'service=~".*-(local|any)-9067@.*"'
+GRPC_SVC = 'service=~".*-(local|any)-9067@.*",service!~".*-testnet-.*"'
 GRPC = GRPC_SVC + ',protocol="grpc"'
-FAILOVER = 'service=~".*-any-9067@.*"'
+FAILOVER = 'service=~".*-any-9067@.*",service!~".*-testnet-.*"'
 # PIR and all other HTTP services.
-HTTP = 'service!~".*acme-http-solver.*|.*-(local|any)-9067@.*"'
+HTTP = 'service!~".*acme-http-solver.*|.*-(local|any)-9067@.*|.*-testnet-.*"'
 PIR_SVC = 'service=~".*-pir-.*"'
+# Testnet Traefik service selectors (separate Testnet section).
+T_GRPC_SVC = 'service=~".*-testnet-.*-(local|any)-9067@.*"'
+T_GRPC = T_GRPC_SVC + ',protocol="grpc"'
+T_FAILOVER = 'service=~".*-testnet-.*-any-9067@.*"'
 # Health checks, as the load balancer sees them: all HTTPS GET requests that have a route.
 # Service metrics do not count the 503 that Traefik gives when the local ztreamer is not ready.
 PROBE = 'entrypoint="websecure",protocol="http",method="GET",code!="404"'
@@ -44,7 +49,7 @@ ZECSTACK = re.compile(r'(?<!["\w])((?:zcash|ztreamer|zakura|sync|pir|rpc|state|m
 # topk: one row per node also while a label change gives the node two series (a range
 # query that includes that time fails without it).
 NODE_REGION = 'topk by (node) (1, group by (node, region, area) (node_uname_info{region!=""}))'
-FILTER = 'region=~"$region",area=~"$area"'
+FILTER = 'region=~"$region",area=~"$area",network!="testnet"'
 
 
 def regional(expr):
@@ -112,10 +117,11 @@ class Board:
         self.node_var = node_var
 
     # ------------------------------------------------------------ primitives
-    def add(self, kind, title, w, h, targets, description="", unit="short", **extra):
+    def add(self, kind, title, w, h, targets, description="", unit="short", scoped=True, **extra):
+        fmt = regional if scoped else (lambda e: e)
         panel = {"id": self.next_id, "title": title, "type": kind, "description": description,
                  "datasource": DS, "gridPos": {"x": 0, "y": self.y, "w": w, "h": h},
-                 "targets": [{"refId": chr(65 + i), "expr": regional(e), "legendFormat": l, **o}
+                 "targets": [{"refId": chr(65 + i), "expr": fmt(e), "legendFormat": l, **o}
                              for i, (e, l, *rest) in enumerate(targets) for o in [rest[0] if rest else {}]],
                  "fieldConfig": {"defaults": {"unit": unit, **extra.pop("defaults", {})},
                                  "overrides": extra.pop("overrides", [])},
@@ -142,7 +148,7 @@ class Board:
 
     # ------------------------------------------------------------ panel kinds
     def stat(self, title, w, targets, description="", unit="short", steps=((None, "blue"),), mappings=None,
-             text="value", decimals=None, graph="area", h=4, links=None, no_value=None):
+             text="value", decimals=None, graph="area", h=4, links=None, no_value=None, scoped=True):
         defaults = {"thresholds": thresholds(*steps), "color": {"mode": "thresholds"}}
         if no_value is not None:
             defaults["noValue"] = no_value
@@ -152,13 +158,13 @@ class Board:
             defaults["decimals"] = decimals
         if links:
             defaults["links"] = links
-        return self.add("stat", title, w, h, targets, description, unit, defaults=defaults,
+        return self.add("stat", title, w, h, targets, description, unit, scoped=scoped, defaults=defaults,
                         options={"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
                                  "colorMode": "background" if mappings else "value", "graphMode": graph,
                                  "textMode": text, "justifyMode": "center", "orientation": "auto"})
 
     def series(self, title, w, targets, description="", unit="short", stack=False, bars=False, h=8,
-               legend="right", **extra):
+               legend="right", scoped=True, **extra):
         custom = {"lineWidth": 1, "fillOpacity": 25 if stack else 10, "showPoints": "never",
                   "spanNulls": True, "drawStyle": "bars" if bars else "line"}
         if stack:
@@ -166,14 +172,14 @@ class Board:
         defaults = extra.pop("defaults", {})
         defaults["custom"] = {**custom, **defaults.get("custom", {})}
         mode = "table" if legend == "right" else "list"
-        return self.add("timeseries", title, w, h, targets, description, unit, defaults=defaults,
+        return self.add("timeseries", title, w, h, targets, description, unit, scoped=scoped, defaults=defaults,
                         options={"legend": {"displayMode": mode, "placement": legend,
                                             "calcs": ["lastNotNull", "max"] if legend == "right" else []},
                                  "tooltip": {"mode": "multi", "sort": "desc"}}, **extra)
 
     def timeline(self, title, w, targets, description="", h=6, mappings=READY,
-                 steps=((None, "red"), (1, "green"))):
-        return self.add("state-timeline", title, w, h, targets, description,
+                 steps=((None, "red"), (1, "green")), scoped=True):
+        return self.add("state-timeline", title, w, h, targets, description, scoped=scoped,
                         defaults={"mappings": mappings, "color": {"mode": "thresholds"},
                                   "thresholds": thresholds(*steps),
                                   "custom": {"fillOpacity": 80, "lineWidth": 0}},
@@ -203,14 +209,14 @@ class Board:
                 "includeByName": {k: True for k in keep},
                 "indexByName": order, "renameByName": rename}}]
 
-    def table(self, title, w, h, key, columns, description="", sort=None, links=None, width=None):
+    def table(self, title, w, h, key, columns, description="", sort=None, links=None, width=None, scoped=True):
         """A table of instant queries joined on `key`. See joined()."""
         targets, overrides, transformations = self.joined(key, columns, width)
         if links:
             for name, url in links.items():
                 overrides.append({"matcher": {"id": "byName", "options": name},
                                   "properties": [{"id": "links", "value": [{"title": url[0], "url": url[1]}]}]})
-        return self.add("table", title, w, h, targets, description,
+        return self.add("table", title, w, h, targets, description, scoped=scoped,
                         defaults={"custom": {"align": "auto", "cellOptions": {"type": "auto"}}},
                         overrides=overrides,
                         options={"showHeader": True, "cellHeight": "sm",
@@ -338,11 +344,25 @@ def pct(*steps):
 
 GRPC_BY_REGION = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])")
 GRPC_BY_AREA = by_region(f"rate(traefik_service_requests_total{{{GRPC}}}[5m])", "area")
-READY_POD = 'kube_pod_status_ready{condition="true",pod=~".+-zecstack-0"}'
-RESTARTS = 'increase(kube_pod_container_status_restarts_total{pod=~".+-zecstack.*"}[24h])'
+READY_POD = 'kube_pod_status_ready{condition="true",namespace!~".*-testnet",pod=~".+-zecstack-0"}'
+RESTARTS = 'increase(kube_pod_container_status_restarts_total{namespace!~".*-testnet",pod=~".+-zecstack.*"}[24h])'
 HAS_AREA = 'area!=""'
 READY_REGION = pod_region("max", READY_POD)
-POD_AGE = "time() - " + pod_region("max", 'kube_pod_start_time{pod=~".+-zecstack-0"}')
+POD_AGE = "time() - " + pod_region("max", 'kube_pod_start_time{namespace!~".*-testnet",pod=~".+-zecstack-0"}')
+# Separate Testnet queries (job="ztreamer-testnet", namespace=~".*-testnet").
+T_READY_POD = 'kube_pod_status_ready{condition="true",namespace=~".*-testnet",pod=~".+-zecstack-0"}'
+T_RESTARTS = 'increase(kube_pod_container_status_restarts_total{namespace=~".*-testnet",pod=~".+-zecstack.*"}[24h])'
+T_READY_REGION = pod_region("max", T_READY_POD)
+T_POD_AGE = "time() - " + pod_region("max", 'kube_pod_start_time{namespace=~".*-testnet",pod=~".+-zecstack-0"}')
+T_HEIGHT = 'max by (region) (label_replace(zcash_chain_verified_block_height{job="ztreamer-testnet"}, "region", "$1", "testnet_region", "(.*)"))'
+T_DURABLE = 'max by (region) (label_replace(ztreamer_index_durable_block_height{job="ztreamer-testnet"}, "region", "$1", "testnet_region", "(.*)"))'
+T_INDEX_LAG = f"{T_HEIGHT} - {T_DURABLE}"
+T_BEHIND_BEST = f'scalar(max(zcash_chain_verified_block_height{{job="ztreamer-testnet"}})) - {T_HEIGHT}'
+T_BLOCK_AGE = ('time() - max by (region) (label_replace(max_over_time((timestamp(zcash_chain_verified_block_height{job="ztreamer-testnet"}) '
+               'and changes(zcash_chain_verified_block_height{job="ztreamer-testnet"}[2m]) > 0)[3h:1m]), "region", "$1", "testnet_region", "(.*)"))')
+T_PEERS = 'max by (region) (label_replace(zcash_net_peers{job="ztreamer-testnet"}, "region", "$1", "testnet_region", "(.*)"))'
+T_GRPC_BY_REGION = f'({by_region(f"rate(traefik_service_requests_total{{{T_GRPC}}}[5m])")}) and on (region) {T_HEIGHT}'
+T_FAILOVER_BY_REGION = f'({by_region(f"rate(traefik_service_requests_total{{{T_FAILOVER}}}[5m])")}) and on (region) {T_HEIGHT}'
 # Map: readiness from kube-state-metrics; without it, from the ztreamer scrape.
 MAP_READY = f'({READY_REGION} or max by (region) (up{{job="ztreamer",{FILTER}}}))'
 ALERTING = f'count by (region) (ALERTS{{alertstate="firing",region!="",{FILTER}}})'
@@ -476,6 +496,46 @@ def overview():
                  "Share of TCP segments that the host sent again. A rise above the usual value of the "
                  "host shows packet loss.", "percentunit"),
     ])
+
+    b.row("Testnet")
+    b.line([
+        b.stat("Testnet chain tip", 6, [('max(zcash_chain_verified_block_height{job="ztreamer-testnet"})', "")],
+               "Highest Testnet block verified across Testnet nodes.", graph="none", scoped=False),
+        b.stat("Testnet nodes ready", 6, [(f"sum({T_READY_POD})", "")],
+               "Number of Testnet ztreamer pods currently ready.", unit="none",
+               steps=((None, "red"), (1, "green")), graph="none", scoped=False),
+        b.stat("Testnet gRPC requests", 6,
+               [(f"sum(rate(traefik_service_requests_total{{{T_GRPC}}}[5m])) or vector(0)", "")],
+               "Testnet wallet gRPC requests per second through Traefik.", unit="reqps", decimals=2, scoped=False),
+        b.stat("Testnet worst index lag", 6, [(f"max({T_INDEX_LAG})", "")],
+               "Blocks that a Testnet node has verified and its ztreamer durable index does not have yet.",
+               unit="none", steps=((None, "green"), (15, "orange"), (30, "red")), scoped=False),
+    ], h=4)
+    b.line([b.table("Testnet regions", 24, 6, ["region"], [
+        (T_READY_REGION, "gRPC ready", "none",
+         {"mappings": READY, "custom": {"cellOptions": {"type": "color-background"}}}),
+        (T_HEIGHT, "Node height", "none"),
+        (T_BEHIND_BEST, "Behind best", "none", pct((None, "green"), (2, "orange"), (10, "red"))),
+        (f"({T_BLOCK_AGE}) and on (region) {T_HEIGHT}", "Block age", "s",
+         pct((None, "green"), (300, "orange"), (900, "red")) | {"decimals": 0}),
+        (T_INDEX_LAG, "Index lag", "none", pct((None, "green"), (15, "orange"), (30, "red"))),
+        (T_PEERS, "Peers", "none", pct((None, "red"), (3, "orange"), (8, "green"))),
+        (T_GRPC_BY_REGION, "gRPC req/s", "reqps"),
+        (f"({T_FAILOVER_BY_REGION} or 0 * {T_GRPC_BY_REGION}) / ({T_GRPC_BY_REGION} > 0)",
+         "Failover share", "percentunit", pct((None, "green"), (0.01, "orange"), (0.5, "red"))),
+        (pod_region("sum", T_RESTARTS), "Restarts 24h", "none",
+         pct((None, "green"), (1, "orange"), (5, "red")) | {"decimals": 0}),
+        (T_POD_AGE, "Pod age", "s", {"decimals": 0}),
+    ], "Isolated section for Testnet nodes (job ztreamer-testnet, namespace *-testnet). "
+       "Independent of Mainnet area/region filters.", width=112, scoped=False)], h=6)
+    b.line([
+        b.timeline("Testnet ztreamer ready", 8, [(T_READY_REGION, "{{region}}")],
+                   "Readiness of each Testnet ztreamer pod.", h=7, scoped=False),
+        b.series("Testnet gRPC requests by region", 8, [(T_GRPC_BY_REGION, "{{region}}")],
+                 "Testnet wallet gRPC requests per second by receiving node region.", "reqps", stack=True, h=7, scoped=False),
+        b.series("Testnet blocks behind best", 8, [(T_BEHIND_BEST, "{{region}}")],
+                 "Highest Testnet verified height minus each Testnet region's height. 0: in step.", "none", h=7, scoped=False),
+    ], h=7)
     return b
 
 
@@ -526,7 +586,7 @@ def traffic():
                  [(p95("region"), "{{region}}")],
                  "95th percentile of gRPC request time. Long block streams make it high.", "s"),
         b.timeline("Local ztreamer reachable", 8,
-                   [(f"min by (region) (traefik_service_server_up{{service=~\".*-local-9067@.*\"}} * on (node) group_left (region) {NODE_REGION})", "{{region}}")],
+                   [(f"min by (region) (traefik_service_server_up{{service=~\".*-local-9067@.*\",service!~\".*-testnet-.*\"}} * on (node) group_left (region) {NODE_REGION})", "{{region}}")],
                    "Traefik health check of the ztreamer on each region's node. Red: Traefik fails over.", h=8),
     ])
     b.row("Health checks (GET /health from the load balancer)")
@@ -667,9 +727,9 @@ def zakura():
     ])
     b.row("Container")
     b.line([
-        b.series("Zakura CPU", 12, [(node_container("sum", 'rate(container_cpu_usage_seconds_total{{container="{c}"}}[5m])'), "{{region}}")],
+        b.series("Zakura CPU", 12, [(node_container("sum", 'rate(container_cpu_usage_seconds_total{{container="{c}",namespace!~".*-testnet"}}[5m])'), "{{region}}")],
                  "CPU cores of the zakura container. With an embedded Zakura (direct mode): the ztreamer container.", "short"),
-        b.series("Zakura memory", 12, [(node_container("max", 'container_memory_working_set_bytes{{container="{c}"}}'), "{{region}}")],
+        b.series("Zakura memory", 12, [(node_container("max", 'container_memory_working_set_bytes{{container="{c}",namespace!~".*-testnet"}}'), "{{region}}")],
                  "Working set of the zakura container (the value the kernel uses for the limit). With an embedded Zakura (direct mode): the ztreamer container.", "bytes"),
     ])
     return b
@@ -679,7 +739,7 @@ def ztreamer():
     b = Board("ztreamer", *BOARDS[3][1:])
     b.row("Readiness and images")
     pods = "region, pod, container, image"
-    info = 'kube_pod_container_info{pod=~".+-zecstack.*"}'
+    info = 'kube_pod_container_info{namespace!~".*-testnet",pod=~".+-zecstack.*"}'
     b.line([
         b.timeline("ztreamer ready", 10, [(READY_REGION, "{{region}}")],
                    "Readiness of the ztreamer pod in each region. Not ready: the gRPC health check fails, "
@@ -726,13 +786,13 @@ def ztreamer():
     ])
     b.row("Container")
     b.line([
-        b.series("ztreamer CPU", 8, [('sum by (region) (rate(container_cpu_usage_seconds_total{container="ztreamer"}[5m]))', "{{region}}")],
+        b.series("ztreamer CPU", 8, [('sum by (region) (rate(container_cpu_usage_seconds_total{container="ztreamer",namespace!~".*-testnet"}[5m]))', "{{region}}")],
                  "CPU cores that the ztreamer container uses."),
-        b.series("ztreamer memory", 8, [('max by (region) (container_memory_working_set_bytes{container="ztreamer"})', "{{region}}")],
+        b.series("ztreamer memory", 8, [('max by (region) (container_memory_working_set_bytes{container="ztreamer",namespace!~".*-testnet"})', "{{region}}")],
                  "Working set of the ztreamer container.", "bytes"),
         b.series("ztreamer disk I/O", 8,
-                 [('sum by (region) (rate(container_fs_reads_bytes_total{container="ztreamer"}[5m]))', "{{region}} read"),
-                  ('-sum by (region) (rate(container_fs_writes_bytes_total{container="ztreamer"}[5m]))', "{{region}} write")],
+                 [('sum by (region) (rate(container_fs_reads_bytes_total{container="ztreamer",namespace!~".*-testnet"}[5m]))', "{{region}} read"),
+                  ('-sum by (region) (rate(container_fs_writes_bytes_total{container="ztreamer",namespace!~".*-testnet"}[5m]))', "{{region}} write")],
                  "Block device bytes per second. Write is below zero.", "Bps"),
     ])
     return b

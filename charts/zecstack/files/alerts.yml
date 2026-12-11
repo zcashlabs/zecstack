@@ -8,23 +8,23 @@ groups:
         labels: {severity: critical}
         annotations: {summary: "ztreamer in {{ $labels.region }} does not answer metrics scrapes. Wallets in this region can fail."}
       - alert: TargetDown
-        expr: up{job!="ztreamer"} == 0
+        expr: up{job!="ztreamer",network!="testnet"} == 0
         for: 3m
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} does not answer metrics scrapes ({{ $labels.instance }})."}
       - alert: ChainHeightStalled
-        expr: max by (region, job) (delta(zcash_chain_verified_block_height[30m])) <= 0
+        expr: max by (region, job) (delta(zcash_chain_verified_block_height{network!="testnet"}[30m])) <= 0
         for: 5m
         labels: {severity: critical}
         annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} verified no new block in 30 minutes."}
       - alert: ZakuraBehindTip
-        expr: max by (region, job) (sync_estimated_distance_to_tip) > 10
+        expr: max by (region, job) (sync_estimated_distance_to_tip{network!="testnet"}) > 10
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.job }} in {{ $labels.region }} is {{ $value }} blocks behind the network."}
       # The durable index trails the node by about 10 blocks by design; wallets see the tip.
       - alert: ZtreamerIndexBehind
-        expr: max by (region) (zcash_chain_verified_block_height) - max by (region) (ztreamer_index_durable_block_height) > 30
+        expr: max by (region) (zcash_chain_verified_block_height{network!="testnet"}) - max by (region) (ztreamer_index_durable_block_height{network!="testnet"}) > 30
         for: 15m
         labels: {severity: warning}
         annotations: {summary: "The ztreamer index in {{ $labels.region }} is {{ $value }} blocks behind its node."}

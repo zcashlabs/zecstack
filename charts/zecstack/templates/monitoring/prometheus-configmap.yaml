@@ -69,6 +69,14 @@ data:
           "publisher" (.publisher | default false) "workers" (int (.enhanceWorkers | default 0))) }}
     {{- end }}
     {{- end }}
+    {{- $testnetBackends := list }}
+    {{- range .Values.monitoring.testnetRegions }}
+    {{- $tname := printf "%s-zecstack" .release | trunc 40 | trimSuffix "-" }}
+    {{- $tns := .namespace | default "zecstack-testnet" }}
+    {{- $tlabels := dict "network" "testnet" "testnet_region" (.region | default .release) "testnet_namespace" $tns }}
+    {{- with .area }}{{ $_ := set $tlabels "testnet_area" . }}{{ end }}
+    {{- $testnetBackends = append $testnetBackends (dict "name" $tname "namespace" $tns "labels" $tlabels) }}
+    {{- end }}
     scrape_configs:
       - job_name: prometheus
         static_configs:
@@ -78,6 +86,14 @@ data:
         static_configs:
           {{- range . }}
           - targets: ["{{ .name }}-metrics:9999"]
+            labels: {{ toJson .labels }}
+          {{- end }}
+      {{- end }}
+      {{- with $testnetBackends }}
+      - job_name: ztreamer-testnet
+        static_configs:
+          {{- range . }}
+          - targets: ["{{ .name }}-metrics.{{ .namespace }}.svc:9999"]
             labels: {{ toJson .labels }}
           {{- end }}
       {{- end }}

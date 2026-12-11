@@ -217,6 +217,13 @@ monitoring:
   #   pir: {query: true, publisher: true, enhanceWorkers: 2}
   # (enhanceWorkers: walletPir.enhanceSplit.workers of that release; 0: no split).
   regions: []
+  # Testnet region releases (typically in a separate namespace such as
+  # zecstack-testnet) scraped under job_name `ztreamer-testnet` with labels
+  # `network=testnet`, `testnet_region`, `testnet_area`, and `testnet_namespace`
+  # so Testnet metrics never collide with Mainnet panels, alerts, or exporters.
+  # Each item: release (required), region (default: release), area (optional),
+  # namespace (default: zecstack-testnet).
+  testnetRegions: []
   # In a release without monitoring: the release whose Prometheus scrapes this
   # release. This turns on the metrics endpoints and lets that Prometheus in.
   scrapedBy: ""

@@ -716,6 +716,10 @@ class RegionTests(unittest.TestCase):
                 for t in p.get("targets", []):
                     expr = t["expr"]
                     with self.subTest(dashboard=path.stem, panel=p["title"]):
+                        # Testnet section panels are intentionally independent of Mainnet $region/$area filters.
+                        if p["title"].startswith("Testnet "):
+                            self.assertTrue('job="ztreamer-testnet"' in expr or '.*-testnet' in expr, expr)
+                            continue
                         # Zecstack, node-exporter and kubelet metrics carry "region";
                         # Traefik joins it through node_uname_info.
                         if re.search(r'(?<![\w"])(zcash|ztreamer|zakura|pir|node|container)_', expr):
@@ -1006,3 +1010,46 @@ class DashboardTests(unittest.TestCase):
             made = {p.name: p.read_text() for p in Path(tmp).glob("*.json")}
             have = {p.name: p.read_text() for p in (ROOT / "charts/zecstack/files/dashboards").glob("*.json")}
             self.assertEqual(made, have, "run `make dashboard`")
+
+    def test_testnet_monitoring_scrapes_separate_job_and_dashboard_section(self):
+        result = render(
+            defaults=True, files=["monitoring.yaml"], release="sentinel",
+            *[
+                "monitoring.testnetRegions[0].release=dfw",
+                "monitoring.testnetRegions[0].region=dfw",
+                "monitoring.testnetRegions[0].area=na",
+                "monitoring.testnetRegions[0].namespace=zecstack-testnet",
+                "monitoring.testnetRegions[1].release=sg",
+            ],
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-prometheus"))
+        jobs = {j["job_name"]: j for j in yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]}
+        self.assertIn("ztreamer-testnet", jobs)
+        tlabels = {t: c["labels"] for c in jobs["ztreamer-testnet"]["static_configs"] for t in c["targets"]}
+        self.assertEqual(
+            tlabels["dfw-zecstack-metrics.zecstack-testnet.svc:9999"],
+            {"network": "testnet", "testnet_region": "dfw", "testnet_area": "na", "testnet_namespace": "zecstack-testnet"},
+        )
+        self.assertEqual(
+            tlabels["sg-zecstack-metrics.zecstack-testnet.svc:9999"],
+            {"network": "testnet", "testnet_region": "sg", "testnet_namespace": "zecstack-testnet"},
+        )
+        for lbls in tlabels.values():
+            self.assertNotIn("region", lbls)
+            self.assertNotIn("area", lbls)
+
+        overview = json.loads((ROOT / "charts/zecstack/files/dashboards/overview.json").read_text())
+        row_titles = [p["title"] for p in overview["panels"] if p["type"] == "row"]
+        self.assertIn("Testnet", row_titles)
+        ids = [p["id"] for p in overview["panels"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        testnet_row = next(p for p in overview["panels"] if p["type"] == "row" and p["title"] == "Testnet")
+        mainnet_panels = [p for p in overview["panels"] if p["gridPos"]["y"] < testnet_row["gridPos"]["y"]]
+        for p in mainnet_panels:
+            for t in p.get("targets", []):
+                if "zcash_chain_verified_block_height" in t["expr"]:
+                    self.assertIn('network!="testnet"', t["expr"], p["title"])
+                if "kube_pod_status_ready" in t["expr"]:
+                    self.assertIn('namespace!~".*-testnet"', t["expr"], p["title"])
