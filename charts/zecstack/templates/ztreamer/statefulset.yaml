@@ -93,6 +93,9 @@ spec:
             - --max-tip-age
             - {{ .Values.freshness.maxTipAge | quote }}
             {{- end }}
+            {{- if .Values.pqCompactSupport }}
+            - --pq-compact-support
+            {{- end }}
           env:
             - name: HOME
               value: /var/lib/ztreamer

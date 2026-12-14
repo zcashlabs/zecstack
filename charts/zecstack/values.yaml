@@ -1,8 +1,13 @@
-# Official multi-arch (amd64 + arm64) ztreamer image embedding Zakura 1.9.0.
+# Official multi-arch (amd64 + arm64) ztreamer v0.4.4 image embedding Zakura 1.10.0.
 image:
-  ref: ghcr.io/zcashlabs/ztreamer:0.3.0@sha256:0fc2975a1debc0f78e705df03a66250541ac39f8bba4a6e68c989a57b4ecdbb9
+  ref: ghcr.io/zcashlabs/ztreamer:sha-1213606@sha256:ad249e695d765d0253d79fc3141435b2021fe1b50d6423d3a6bd4616e8d63c0e
   pullPolicy: IfNotPresent
 imagePullSecrets: []
+
+# Opt-in on-demand post-quantum compact data (--pq-compact-support, ztreamer >= 0.4.4).
+# Serves CompactTx.pqVin and CompactTx.pqVout in GetBlock, GetBlockRange, and
+# GetMempoolTx, and reports LightdInfo.pqCompactSupport = true.
+pqCompactSupport: false
 
 # Mainnet or Testnet. Never change networks on an existing data volume.
 network: Mainnet
@@ -132,7 +137,7 @@ placement:
 # `resources` and `placement` (above) cover the node and the PIR publisher too.
 zakura:
   image:
-    ref: zakuracore/zakura:1.9.0@sha256:b866f34987aac997fcce522a91a6ab11cf92c8e5075cf64f222c648344c4d20e
+    ref: zakuracore/zakura:1.10.0@sha256:984265446e90b9b8a12ad9f4834161314a0b29cfd185660a2ec55ad5abd29b31
     pullPolicy: IfNotPresent
   storage:
     className: local-path

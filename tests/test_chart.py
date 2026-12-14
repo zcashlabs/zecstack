@@ -568,7 +568,13 @@ class FreshnessTests(unittest.TestCase):
         ztreamer = self.ztreamer()[0]
         self.assertIn("tcpSocket", ztreamer["readinessProbe"])
         self.assertNotIn("--max-tip-age", ztreamer["args"])
+        self.assertNotIn("--pq-compact-support", ztreamer["args"])
         self.assertNotEqual(render("freshness.enabled=true", "freshness.maxTipAge=0").returncode, 0)
+
+    def test_pq_compact_support_flag(self):
+        for extra in ((), ("mode=remote", "remote.node.release=jp")):
+            ztreamer = self.ztreamer("pqCompactSupport=true", *extra)[0]
+            self.assertIn("--pq-compact-support", ztreamer["args"])
 
 
 class LogTests(unittest.TestCase):
@@ -817,7 +823,7 @@ class RemoteNodeTests(unittest.TestCase):
                                    "--set", "zakura.image.ref="))
         docs = self.docs("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067")
         zakura_sts = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "tyo-zecstack-zakura")
-        self.assertIn("zakuracore/zakura:1.9.0@sha256:", zakura_sts["spec"]["template"]["spec"]["containers"][0]["image"])
+        self.assertIn("zakuracore/zakura:1.10.0@sha256:", zakura_sts["spec"]["template"]["spec"]["containers"][0]["image"])
 
     def test_source_serves_node_rpc_only_to_its_clients(self):
         for network, port in (("Mainnet", 8232), ("Testnet", 18232)):

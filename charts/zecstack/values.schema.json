@@ -73,6 +73,9 @@
         "maxTipAge": {"type": "integer", "minimum": 1}
       }
     },
+    "pqCompactSupport": {
+      "type": "boolean"
+    },
     "logs": {
       "type": "object",
       "additionalProperties": false,
