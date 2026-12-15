@@ -1,0 +1,368 @@
+{
+  "interval_seconds": 60,
+  "history_days": 90,
+  "grpc_service": "cash.z.wallet.sdk.rpc.CompactTxStreamer",
+  "thresholds": {
+    "lag_blocks": 4,
+    "pir_lag_blocks": 20,
+    "slow_ms": 3000,
+    "timeout_seconds": 8,
+    "confirm_seconds": 300,
+    "inside_max_age_seconds": 300
+  },
+  "endpoints": [
+    {
+      "id": "rpc",
+      "kind": "global",
+      "host": "rpc.fastz.cash",
+      "port": 443,
+      "label": "Global",
+      "members": [
+        "usw",
+        "la",
+        "sa",
+        "lon",
+        "de",
+        "sg",
+        "jp",
+        "chi",
+        "tyo",
+        "sel",
+        "syd",
+        "jnb",
+        "dfw",
+        "iad",
+        "tlv",
+        "bom",
+        "mex",
+        "ewr",
+        "yto",
+        "ams",
+        "cdg",
+        "sto"
+      ]
+    },
+    {
+      "id": "na",
+      "kind": "area",
+      "host": "na.fastz.cash",
+      "port": 443,
+      "label": "North America",
+      "area": "na",
+      "members": [
+        "usw",
+        "la",
+        "chi",
+        "dfw",
+        "iad",
+        "mex",
+        "ewr",
+        "yto"
+      ]
+    },
+    {
+      "id": "eu",
+      "kind": "area",
+      "host": "eu.fastz.cash",
+      "port": 443,
+      "label": "Europe",
+      "area": "eu",
+      "members": [
+        "lon",
+        "de",
+        "ams",
+        "cdg",
+        "sto"
+      ]
+    },
+    {
+      "id": "ap",
+      "kind": "area",
+      "host": "ap.fastz.cash",
+      "port": 443,
+      "label": "Asia Pacific",
+      "area": "ap",
+      "members": [
+        "sg",
+        "jp",
+        "tyo",
+        "sel",
+        "bom"
+      ]
+    },
+    {
+      "id": "usw",
+      "kind": "region",
+      "host": "usw.fastz.cash",
+      "port": 443,
+      "label": "Hillsboro, Oregon",
+      "area": "na",
+      "lat": 45.52,
+      "lon": -122.99
+    },
+    {
+      "id": "la",
+      "kind": "region",
+      "host": "la.fastz.cash",
+      "port": 443,
+      "label": "Los Angeles",
+      "area": "na",
+      "lat": 34.05,
+      "lon": -118.24
+    },
+    {
+      "id": "chi",
+      "kind": "region",
+      "host": "chi.fastz.cash",
+      "port": 443,
+      "label": "Chicago",
+      "area": "na",
+      "lat": 41.88,
+      "lon": -87.63
+    },
+    {
+      "id": "dfw",
+      "kind": "region",
+      "host": "dfw.fastz.cash",
+      "port": 443,
+      "label": "Dallas",
+      "area": "na",
+      "lat": 32.78,
+      "lon": -96.8
+    },
+    {
+      "id": "iad",
+      "kind": "region",
+      "host": "iad.fastz.cash",
+      "port": 443,
+      "label": "Ashburn",
+      "area": "na",
+      "lat": 39.04,
+      "lon": -77.49
+    },
+    {
+      "id": "ewr",
+      "kind": "region",
+      "host": "ewr.fastz.cash",
+      "port": 443,
+      "label": "Newark",
+      "area": "na",
+      "lat": 40.73,
+      "lon": -74.17
+    },
+    {
+      "id": "yto",
+      "kind": "region",
+      "host": "yto.fastz.cash",
+      "port": 443,
+      "label": "Toronto",
+      "area": "na",
+      "lat": 43.65,
+      "lon": -79.38
+    },
+    {
+      "id": "sa",
+      "kind": "region",
+      "host": "sa.fastz.cash",
+      "port": 443,
+      "label": "São Paulo",
+      "area": "sa",
+      "lat": -23.55,
+      "lon": -46.63
+    },
+    {
+      "id": "lon",
+      "kind": "region",
+      "host": "lon.fastz.cash",
+      "port": 443,
+      "label": "London",
+      "area": "eu",
+      "lat": 51.51,
+      "lon": -0.13
+    },
+    {
+      "id": "de",
+      "kind": "region",
+      "host": "de.fastz.cash",
+      "port": 443,
+      "label": "Frankfurt",
+      "area": "eu",
+      "lat": 50.11,
+      "lon": 8.68
+    },
+    {
+      "id": "ams",
+      "kind": "region",
+      "host": "ams.fastz.cash",
+      "port": 443,
+      "label": "Amsterdam",
+      "area": "eu",
+      "lat": 52.37,
+      "lon": 4.9
+    },
+    {
+      "id": "cdg",
+      "kind": "region",
+      "host": "cdg.fastz.cash",
+      "port": 443,
+      "label": "Paris",
+      "area": "eu",
+      "lat": 48.86,
+      "lon": 2.35
+    },
+    {
+      "id": "sto",
+      "kind": "region",
+      "host": "sto.fastz.cash",
+      "port": 443,
+      "label": "Stockholm",
+      "area": "eu",
+      "lat": 59.33,
+      "lon": 18.07
+    },
+    {
+      "id": "sg",
+      "kind": "region",
+      "host": "sg.fastz.cash",
+      "port": 443,
+      "label": "Singapore",
+      "area": "ap",
+      "lat": 1.35,
+      "lon": 103.82
+    },
+    {
+      "id": "jp",
+      "kind": "region",
+      "host": "jp.fastz.cash",
+      "port": 443,
+      "label": "Osaka",
+      "area": "ap",
+      "lat": 34.69,
+      "lon": 135.5
+    },
+    {
+      "id": "tyo",
+      "kind": "region",
+      "host": "tyo.fastz.cash",
+      "port": 443,
+      "label": "Tokyo",
+      "area": "ap",
+      "lat": 35.68,
+      "lon": 139.69
+    },
+    {
+      "id": "sel",
+      "kind": "region",
+      "host": "sel.fastz.cash",
+      "port": 443,
+      "label": "Seoul",
+      "area": "ap",
+      "lat": 37.57,
+      "lon": 126.98
+    },
+    {
+      "id": "syd",
+      "kind": "region",
+      "host": "syd.fastz.cash",
+      "port": 443,
+      "label": "Sydney",
+      "area": "oc",
+      "lat": -33.87,
+      "lon": 151.21
+    },
+    {
+      "id": "jnb",
+      "kind": "region",
+      "host": "jnb.fastz.cash",
+      "port": 443,
+      "label": "Johannesburg",
+      "area": "af",
+      "lat": -26.2,
+      "lon": 28.05
+    },
+    {
+      "id": "tlv",
+      "kind": "region",
+      "host": "tlv.fastz.cash",
+      "port": 443,
+      "label": "Tel Aviv",
+      "area": "me",
+      "lat": 32.08,
+      "lon": 34.78
+    },
+    {
+      "id": "bom",
+      "kind": "region",
+      "host": "bom.fastz.cash",
+      "port": 443,
+      "label": "Mumbai",
+      "area": "ap",
+      "lat": 19.08,
+      "lon": 72.88
+    },
+    {
+      "id": "mex",
+      "kind": "region",
+      "host": "mex.fastz.cash",
+      "port": 443,
+      "label": "Mexico City",
+      "area": "na",
+      "lat": 19.43,
+      "lon": -99.13
+    }
+  ],
+  "references": [
+    {
+      "id": "zec.rocks",
+      "host": "zec.rocks",
+      "port": 443
+    },
+    {
+      "id": "eu.zec.rocks",
+      "host": "eu.zec.rocks",
+      "port": 443
+    }
+  ],
+  "pir": {
+    "host": "rpc.fastz.cash",
+    "port": 443,
+    "served_from": "de",
+    "products": [
+      {
+        "id": "status",
+        "label": "Status",
+        "description": "Reads the status of recent transactions.",
+        "path": "/status/v1/init",
+        "height_field": "anchor_height"
+      },
+      {
+        "id": "receiver",
+        "label": "Receiver",
+        "description": "Finds payments to a restored wallet.",
+        "path": "/receiver/v1/block-filters/head",
+        "height_field": "tip.height"
+      },
+      {
+        "id": "transaction_details",
+        "label": "Transaction details",
+        "description": "Gets the details of transparent transactions.",
+        "path": "/v2/txid/init",
+        "height_field": "covered_through"
+      },
+      {
+        "id": "transparent_history",
+        "label": "Transparent history",
+        "description": "Gets the history of transparent addresses.",
+        "path": "/v2/shards/init",
+        "height_field": "covered_through"
+      },
+      {
+        "id": "enhance",
+        "label": "Enhance",
+        "description": "Gets the encrypted data that completes a note.",
+        "path": "/enhance/v1/init",
+        "height_field": "anchor_height"
+      }
+    ]
+  }
+}

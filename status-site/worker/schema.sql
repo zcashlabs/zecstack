@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS files (
+  name TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
