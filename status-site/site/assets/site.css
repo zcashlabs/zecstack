@@ -119,9 +119,11 @@ h1.s-unknown::before{color:var(--faint)}
 .k-lwd{fill:var(--lwd);stroke:var(--ink);stroke-width:1.5}
 .pin text{font:500 12.5px/1 var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3.5px;stroke-linejoin:round}
 .pin text .w{fill:currentColor}
+.pin line.lead{stroke:var(--ink);stroke-opacity:.38;stroke-width:.9;pointer-events:none}
 .pin:focus-visible{outline:none}
 .pin:focus-visible rect.sq,.pin:hover rect.sq{stroke-width:3}
 .map.small .pin text{font-size:27px;stroke-width:7px}
+.map.small .pin line.lead{stroke-width:1.8}
 .map.small .pin rect.sq{stroke-width:3}
 .map.small .pin rect.ring{stroke-width:3}
 

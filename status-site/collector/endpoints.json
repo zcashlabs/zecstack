@@ -20,7 +20,6 @@
       "members": [
         "usw",
         "la",
-        "use",
         "sa",
         "lon",
         "de",
@@ -30,7 +29,17 @@
         "tyo",
         "sel",
         "syd",
-        "jnb"
+        "jnb",
+        "dfw",
+        "iad",
+        "tlv",
+        "bom",
+        "mex",
+        "ewr",
+        "yto",
+        "ams",
+        "cdg",
+        "sto"
       ]
     },
     {
@@ -43,8 +52,12 @@
       "members": [
         "usw",
         "la",
-        "use",
-        "chi"
+        "chi",
+        "dfw",
+        "iad",
+        "mex",
+        "ewr",
+        "yto"
       ]
     },
     {
@@ -56,7 +69,10 @@
       "area": "eu",
       "members": [
         "lon",
-        "de"
+        "de",
+        "ams",
+        "cdg",
+        "sto"
       ]
     },
     {
@@ -70,7 +86,8 @@
         "sg",
         "jp",
         "tyo",
-        "sel"
+        "sel",
+        "bom"
       ]
     },
     {
@@ -94,16 +111,6 @@
       "lon": -118.24
     },
     {
-      "id": "use",
-      "kind": "region",
-      "host": "use.fastz.cash",
-      "port": 443,
-      "label": "Virginia",
-      "area": "na",
-      "lat": 38.9,
-      "lon": -77.5
-    },
-    {
       "id": "chi",
       "kind": "region",
       "host": "chi.fastz.cash",
@@ -112,6 +119,46 @@
       "area": "na",
       "lat": 41.88,
       "lon": -87.63
+    },
+    {
+      "id": "dfw",
+      "kind": "region",
+      "host": "dfw.fastz.cash",
+      "port": 443,
+      "label": "Dallas",
+      "area": "na",
+      "lat": 32.78,
+      "lon": -96.8
+    },
+    {
+      "id": "iad",
+      "kind": "region",
+      "host": "iad.fastz.cash",
+      "port": 443,
+      "label": "Ashburn",
+      "area": "na",
+      "lat": 39.04,
+      "lon": -77.49
+    },
+    {
+      "id": "ewr",
+      "kind": "region",
+      "host": "ewr.fastz.cash",
+      "port": 443,
+      "label": "Newark",
+      "area": "na",
+      "lat": 40.73,
+      "lon": -74.17
+    },
+    {
+      "id": "yto",
+      "kind": "region",
+      "host": "yto.fastz.cash",
+      "port": 443,
+      "label": "Toronto",
+      "area": "na",
+      "lat": 43.65,
+      "lon": -79.38
     },
     {
       "id": "sa",
@@ -142,6 +189,36 @@
       "area": "eu",
       "lat": 50.11,
       "lon": 8.68
+    },
+    {
+      "id": "ams",
+      "kind": "region",
+      "host": "ams.fastz.cash",
+      "port": 443,
+      "label": "Amsterdam",
+      "area": "eu",
+      "lat": 52.37,
+      "lon": 4.9
+    },
+    {
+      "id": "cdg",
+      "kind": "region",
+      "host": "cdg.fastz.cash",
+      "port": 443,
+      "label": "Paris",
+      "area": "eu",
+      "lat": 48.86,
+      "lon": 2.35
+    },
+    {
+      "id": "sto",
+      "kind": "region",
+      "host": "sto.fastz.cash",
+      "port": 443,
+      "label": "Stockholm",
+      "area": "eu",
+      "lat": 59.33,
+      "lon": 18.07
     },
     {
       "id": "sg",
@@ -202,6 +279,36 @@
       "area": "af",
       "lat": -26.2,
       "lon": 28.05
+    },
+    {
+      "id": "tlv",
+      "kind": "region",
+      "host": "tlv.fastz.cash",
+      "port": 443,
+      "label": "Tel Aviv",
+      "area": "me",
+      "lat": 32.08,
+      "lon": 34.78
+    },
+    {
+      "id": "bom",
+      "kind": "region",
+      "host": "bom.fastz.cash",
+      "port": 443,
+      "label": "Mumbai",
+      "area": "ap",
+      "lat": 19.08,
+      "lon": 72.88
+    },
+    {
+      "id": "mex",
+      "kind": "region",
+      "host": "mex.fastz.cash",
+      "port": 443,
+      "label": "Mexico City",
+      "area": "na",
+      "lat": 19.43,
+      "lon": -99.13
     }
   ],
   "references": [

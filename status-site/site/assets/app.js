@@ -134,7 +134,7 @@
     const M = window.FASTZ_MAP, s = S.status, box = $("map");
     if (!M || !s) return;
     hideCard();
-    const sm = small.matches, q = sm ? 22 : 12; // side of the marker square, in map units
+    const sm = small.matches, q = sm ? 18 : 9; // side of the marker square, in map units
     const regions = s.endpoints.filter((e) => e.kind === "region" && e.lat != null && e.lon != null);
     const nodes = S.lwd.filter((n) => n.lat != null && n.lon != null);
     const pins = regions.map((e) => { const [x, y] = project(M, e.lon, e.lat); return { e, x, y }; });
@@ -157,16 +157,70 @@
       return `<g class="lwd" tabindex="0" role="img" data-lwd="${esc(n.id)}" data-k="lwd-${esc(n.id)}" aria-label="${esc(`${n.name}, ${n.city}, lwd node`)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
         ${sq("sq")}${above ? `<text y="${under ? q / 2 + (sm ? 24 : 13) : -(q / 2 + (sm ? 8 : 5))}" text-anchor="middle">` : `<text x="${q / 2 + 5}" y="3.5">`}${esc(n.name)}</text></g>`;
     }).join("");
-    const g = pins.map((p) => {
-      // The label is on the right, as in the wallet-bench map; on the left when a second marker is near on the right.
-      const left = (sm ? pins : [...pins, ...spots]).some((o) => o !== p && o.x > p.x && o.x - p.x < (sm ? 60 : 90) && Math.abs(o.y - p.y) < 30);
+
+    // Greedy 2D label placement: avoids overlap with all pins and other labels, using short leader ticks only when displaced.
+    const cw = sm ? 16.5 : 7.8, lh = sm ? 27 : 13.5, pad = sm ? 3 : 2.5, ty = sm ? 9 : 4;
+    const vx0 = sm ? 155 : 10, vx1 = sm ? 1015 : M.width - 10, vy0 = sm ? 35 : 10, vy1 = sm ? 445 : M.height - 10;
+    const pinBoxes = [...pins, ...spots].map((o) => ({ x0: o.x - q / 2 - 2, y0: o.y - q / 2 - 2, x1: o.x + q / 2 + 2, y1: o.y + q / 2 + 2 }));
+    const taken = [...pinBoxes];
+    const hitArea = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+    const order = pins.map((p, i) => ({
+      p, i,
+      crowd: pins.reduce((c, o) => c + (o !== p && Math.hypot(o.x - p.x, o.y - p.y) < (sm ? 90 : 55) ? 1 : 0), 0),
+    })).sort((a, b) => b.crowd - a.crowd || a.p.y - b.p.y || a.p.x - b.p.x);
+
+    const placed = new Array(pins.length);
+    for (const { p, i } of order) {
       const bad = p.e.status !== "operational";
-      // Fill is the server type. A problem shows as a ring and a word (small screens: a sign), not as colour alone.
       const sign = p.e.status === "down" ? "×" : "!";
-      const label = (sm ? p.e.id : p.e.label.split(",")[0]) + (bad ? ` <tspan class="w">${sm ? sign : `· ${word(p.e.status).toLowerCase()}`}</tspan>` : "");
+      const base = sm ? p.e.id : p.e.label.split(",")[0];
+      const suffix = bad ? ` ${sm ? sign : `· ${word(p.e.status).toLowerCase()}`}` : "";
+      const w = (base.length + suffix.length) * cw;
+      const g0 = q / 2 + (bad ? (sm ? 14 : 9) : (sm ? 8 : 5));
+      const cands = [
+        [g0, 0, "start"], [-g0, 0, "end"],
+        [0, -(g0 + lh * 0.45), "middle"], [0, g0 + lh * 0.55, "middle"],
+        [g0, -(g0 + lh * 0.35), "start"], [g0, g0 + lh * 0.45, "start"],
+        [-g0, -(g0 + lh * 0.35), "end"], [-g0, g0 + lh * 0.45, "end"],
+      ];
+      for (const r of (sm ? [36, 62, 92] : [20, 34, 50, 68])) {
+        for (let k = 0; k < 12; k++) {
+          const ang = (k * Math.PI) / 6;
+          const dx = Math.cos(ang) * r, dy = Math.sin(ang) * r;
+          const anchor = dx > r * 0.25 ? "start" : dx < -r * 0.25 ? "end" : "middle";
+          cands.push([dx, dy, anchor]);
+        }
+      }
+      let best = null;
+      for (const [dx, dy, anchor] of cands) {
+        const lx = p.x + dx, ly = p.y + dy;
+        const x0 = anchor === "start" ? lx : anchor === "end" ? lx - w : lx - w / 2;
+        const b = { x0: x0 - pad, y0: ly - lh * 0.58 - pad, x1: x0 + w + pad, y1: ly + lh * 0.42 + pad };
+        let cost = 0;
+        if (b.x0 < vx0 || b.x1 > vx1 || b.y0 < vy0 || b.y1 > vy1) cost += 50000;
+        for (const o of taken) cost += hitArea(b, o) * 10;
+        cost += Math.hypot(dx, dy) * 0.25;
+        if (!best || cost < best.cost) best = { dx, dy, anchor, b, cost };
+        if (cost < (sm ? 25 : 20)) break;
+      }
+      taken.push(best.b);
+      placed[i] = { dx: best.dx, dy: best.dy, anchor: best.anchor, bad, sign, base };
+    }
+
+    const g = pins.map((p, i) => {
+      const pl = placed[i], bad = pl.bad;
+      const label = esc(pl.base) + (bad ? ` <tspan class="w">${pl.sign && sm ? pl.sign : `· ${word(p.e.status).toLowerCase()}`}</tspan>` : "");
+      const dist = Math.hypot(pl.dx, pl.dy);
+      let lead = "";
+      if (dist > q / 2 + (sm ? 24 : 11)) {
+        const ux = pl.dx / dist, uy = pl.dy / dist;
+        const sx = ux * (q / 2 + 2), sy = uy * (q / 2 + 2);
+        const ex = pl.dx - ux * (sm ? 8 : 4), ey = pl.dy - uy * (sm ? 8 : 4);
+        lead = `<line class="lead" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}"/>`;
+      }
       return `<a class="pin c-${esc(p.e.status)}" href="#r-${esc(p.e.id)}" data-pin="${esc(p.e.id)}" data-k="pin-${esc(p.e.id)}" aria-label="${esc(pinText(p.e).join(". "))}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})">
-        ${bad ? `<rect class="ring" x="${-q / 2 - 4}" y="${-q / 2 - 4}" width="${q + 8}" height="${q + 8}"/>` : ""}${sq("sq")}
-        <text x="${left ? -(q / 2 + (bad ? 9 : 5)) : q / 2 + (bad ? 9 : 5)}" y="${sm ? 9 : 4}" text-anchor="${left ? "end" : "start"}">${label}</text></a>`;
+        ${lead}${bad ? `<rect class="ring" x="${-q / 2 - 4}" y="${-q / 2 - 4}" width="${q + 8}" height="${q + 8}"/>` : ""}${sq("sq")}
+        <text x="${pl.dx.toFixed(1)}" y="${(pl.dy + ty).toFixed(1)}" text-anchor="${pl.anchor}">${label}</text></a>`;
     }).join("");
     const arcs = regions.length > 1 ? links(regions, nodes).map((l) => `<path class="${l.cls}" d="${arc(M, l.a, l.b, 40)}"/>`).join("") : "";
     // Small screens: no Pacific margins and no Antarctica, for larger markers.
