@@ -299,6 +299,12 @@ class TwoNodeTests(unittest.TestCase):
         self.assertEqual(certs[pir['spec']['tls'][0]['secretName']], ['pir.example.com'])
         self.assertEqual(certs[wallet['spec']['tls'][0]['secretName']], ['wallet.example.com'])
         self.assertEqual(len(certs), 2)
+        for cert in (d for d in docs if d['kind'] == 'Certificate'):
+            self.assertEqual(cert['spec']['privateKey'], {
+                'algorithm': 'ECDSA',
+                'size': 256,
+                'rotationPolicy': 'Always',
+            })
 
     def test_query_reaches_publisher_by_service_dns_with_ca(self):
         docs = self.docs()

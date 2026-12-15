@@ -8,6 +8,10 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 spec:
   secretName: {{ include "zecstack.name" . }}-tls-{{ .Values.acme.environment }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
   dnsNames:
     {{- range include "zecstack.hosts" . | fromJsonArray }}
     - {{ . | quote }}
@@ -25,6 +29,10 @@ metadata:
     {{- include "zecstack.labels" . | nindent 4 }}
 spec:
   secretName: {{ include "zecstack.name" . }}-pir-tls-{{ .Values.acme.environment }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
   dnsNames:
     - {{ .Values.walletPir.query.host | quote }}
   issuerRef:
