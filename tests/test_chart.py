@@ -620,8 +620,20 @@ class DnsSolverTests(unittest.TestCase):
         result = render("acme.solver=cloudflare")
         self.assertEqual(result.returncode, 0, result.stderr)
         issuer = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "Issuer")
-        self.assertEqual(issuer["spec"]["acme"]["solvers"], [{"dns01": {"cloudflare": {"apiTokenSecretRef": {
-            "name": "zecstack-cloudflare", "key": "api-token"}}}}])
+        self.assertEqual(issuer["spec"]["acme"]["solvers"], [{"dns01": {
+            "cnameStrategy": "Follow",
+            "cloudflare": {"apiTokenSecretRef": {
+                "name": "zecstack-cloudflare", "key": "api-token"}}}}])
+
+    def test_certificates_use_ecdsa_p256_private_keys(self):
+        result = render()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cert = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "Certificate")
+        self.assertEqual(cert["spec"]["privateKey"], {
+            "algorithm": "ECDSA",
+            "size": 256,
+            "rotationPolicy": "Always",
+        })
 
     def test_bad_solver_fails(self):
         for override in ("acme.solver=route53", "acme.cloudflare.secretName="):

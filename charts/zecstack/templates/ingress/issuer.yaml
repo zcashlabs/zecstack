@@ -21,6 +21,7 @@ spec:
     solvers:
       {{- if eq (.Values.acme.solver | default "http01") "cloudflare" }}
       - dns01:
+          cnameStrategy: Follow
           cloudflare:
             apiTokenSecretRef:
               name: {{ .Values.acme.cloudflare.secretName | quote }}
