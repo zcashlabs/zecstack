@@ -1,6 +1,6 @@
-# Official multi-arch (amd64 + arm64) ztreamer v0.4.4 image embedding Zakura 1.10.0.
+# Official multi-arch (amd64 + arm64) ztreamer v0.4.5 image embedding Zakura 1.11.0.
 image:
-  ref: ghcr.io/zcashlabs/ztreamer:sha-1213606@sha256:ad249e695d765d0253d79fc3141435b2021fe1b50d6423d3a6bd4616e8d63c0e
+  ref: ghcr.io/zcashlabs/ztreamer:sha-6fe9172@sha256:92315e05280b1f834d0d0b57ab727cb406d4b43edf86263a725260b9dd5e214e
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -137,7 +137,7 @@ placement:
 # `resources` and `placement` (above) cover the node and the PIR publisher too.
 zakura:
   image:
-    ref: zakuracore/zakura:1.10.0@sha256:984265446e90b9b8a12ad9f4834161314a0b29cfd185660a2ec55ad5abd29b31
+    ref: zakuracore/zakura:1.11.0@sha256:9ef71f74ff7dc8d934fda47f48d3389eb4743b55851985facd0cc51da0de0a5e
     pullPolicy: IfNotPresent
   storage:
     className: local-path

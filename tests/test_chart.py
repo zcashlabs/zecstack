@@ -835,7 +835,7 @@ class RemoteNodeTests(unittest.TestCase):
                                    "--set", "zakura.image.ref="))
         docs = self.docs("tyo", *remote, "--set", "remote.replicateFrom=jp-zecstack:9067")
         zakura_sts = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == "tyo-zecstack-zakura")
-        self.assertIn("zakuracore/zakura:1.10.0@sha256:", zakura_sts["spec"]["template"]["spec"]["containers"][0]["image"])
+        self.assertIn("zakuracore/zakura:1.11.0@sha256:", zakura_sts["spec"]["template"]["spec"]["containers"][0]["image"])
 
     def test_source_serves_node_rpc_only_to_its_clients(self):
         for network, port in (("Mainnet", 8232), ("Testnet", 18232)):
