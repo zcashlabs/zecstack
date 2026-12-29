@@ -50,7 +50,9 @@ class ChartTests(unittest.TestCase):
         self.assertNotIn("--replicate-from", args)
         self.assertNotIn("livenessProbe", container)
         self.assertNotIn("startupProbe", container)
-        self.assertEqual(container["readinessProbe"]["tcpSocket"]["port"], "grpc")
+        self.assertEqual(container["readinessProbe"]["grpc"], {"port": 9067})
+        self.assertEqual(args[args.index("--max-tip-age") + 1], "300")
+        self.assertIn("--pq-compact-support", args)
         data = next(v for v in container["volumeMounts"] if v["name"] == "data")
         index = args[args.index("--index-dir") + 1]
         self.assertTrue(index.startswith(data["mountPath"] + "/"))
@@ -224,6 +226,9 @@ class ChartTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             sts = next(d for d in yaml.safe_load_all(result.stdout) if d and d["kind"] == "StatefulSet")
             return sts["spec"]["template"]["spec"]["initContainers"][0]["resources"]
+        # Default is 6 connections (224Mi request, 1120Mi limit).
+        self.assertEqual(resources(),
+                         {"requests": {"cpu": "1", "memory": "224Mi"}, "limits": {"memory": "1120Mi"}})
         # 128 MiB + 16 MiB per connection; the limit adds 896 MiB of page cache.
         for connections, request, limit in ((1, "144Mi", "1040Mi"), (6, "224Mi", "1120Mi"),
                                             (16, "384Mi", "1280Mi")):
@@ -564,17 +569,24 @@ class FreshnessTests(unittest.TestCase):
         args = ztreamer["args"]
         self.assertEqual(args[args.index("--max-tip-age") + 1], "120")
 
-    def test_off_by_default(self):
+    def test_on_by_default_and_can_be_disabled(self):
         ztreamer = self.ztreamer()[0]
-        self.assertIn("tcpSocket", ztreamer["readinessProbe"])
-        self.assertNotIn("--max-tip-age", ztreamer["args"])
-        self.assertNotIn("--pq-compact-support", ztreamer["args"])
+        self.assertEqual(ztreamer["readinessProbe"]["grpc"], {"port": 9067})
+        self.assertEqual(ztreamer["args"][ztreamer["args"].index("--max-tip-age") + 1], "300")
+        self.assertIn("--pq-compact-support", ztreamer["args"])
+
+        disabled = self.ztreamer("freshness.enabled=false", "pqCompactSupport=false")[0]
+        self.assertIn("tcpSocket", disabled["readinessProbe"])
+        self.assertNotIn("--max-tip-age", disabled["args"])
+        self.assertNotIn("--pq-compact-support", disabled["args"])
         self.assertNotEqual(render("freshness.enabled=true", "freshness.maxTipAge=0").returncode, 0)
 
     def test_pq_compact_support_flag(self):
         for extra in ((), ("mode=remote", "remote.node.release=jp")):
             ztreamer = self.ztreamer("pqCompactSupport=true", *extra)[0]
             self.assertIn("--pq-compact-support", ztreamer["args"])
+            without = self.ztreamer("pqCompactSupport=false", *extra)[0]
+            self.assertNotIn("--pq-compact-support", without["args"])
 
 
 class LogTests(unittest.TestCase):

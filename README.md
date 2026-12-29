@@ -25,8 +25,8 @@ zecstack packages [ztreamer](https://github.com/zcashlabs/ztreamer) with an embe
 
 ### Container images
 
-- **`ztreamer`:** Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`, embedding Zakura 1.9.0) are published to GHCR at [`ghcr.io/zcashlabs/ztreamer`](https://github.com/zcashlabs/ztreamer/pkgs/container/ztreamer). The chart defaults `image.ref` to `ztreamer` v0.3.0 pinned by immutable digest.
-- **`zakura` (`mode: remote` only):** Official images are published on Docker Hub at [`zakuracore/zakura`](https://hub.docker.com/r/zakuracore/zakura/tags). The chart defaults `zakura.image.ref` to Zakura 1.9.0 pinned by immutable digest. In the default `direct` mode, Zakura runs embedded inside `ztreamer`, so no separate Zakura image is required.
+- **`ztreamer`:** Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`, embedding Zakura 1.11.0) are published to GHCR at [`ghcr.io/zcashlabs/ztreamer`](https://github.com/zcashlabs/ztreamer/pkgs/container/ztreamer). The chart defaults `image.ref` to `ztreamer` v0.4.5 pinned by immutable digest, with `--pq-compact-support` (`pqCompactSupport: true`) and gRPC freshness health checks (`freshness.enabled: true`, `--max-tip-age 300`) enabled by default.
+- **`zakura` (`mode: remote` only):** Official images are published on Docker Hub at [`zakuracore/zakura`](https://hub.docker.com/r/zakuracore/zakura/tags). The chart defaults `zakura.image.ref` to Zakura 1.11.0 pinned by immutable digest. In the default `direct` mode, Zakura runs embedded inside `ztreamer`, so no separate Zakura image is required.
 
 ### Install
 
@@ -92,7 +92,7 @@ Traefik forwards incoming wallet gRPC requests to the local `ztreamer` pod on th
 
 <img src="docs/diagrams/node-routing.svg" alt="Per-node Traefik routing for CompactTxStreamer gRPC and /health" width="900">
 
-With `freshness.enabled`, `ztreamer` marks itself unready whenever its served chain tip lags behind `freshness.maxTipAge`.
+With `freshness.enabled` (enabled by default), `ztreamer` marks itself unready via `grpc.health.v1` whenever its served chain tip lags behind `freshness.maxTipAge` (default `300` s) or Zakura is unreachable. TLS certificates issued by `cert-manager` use ECDSA P-256 keys (`rotationPolicy: Always`), and the Cloudflare DNS-01 solver follows CNAME delegations (`cnameStrategy: Follow`).
 
 ### Wallet PIR
 
@@ -106,7 +106,7 @@ A dedicated monitoring-only release scrapes every regional release. Set `monitor
 
 All metrics carry a `region` label and an optional `area` label for grouping regions (for example, by continent). Set `region` and `area` on each entry in `monitoring.regions`, and label Kubernetes nodes with `zecstack-region` and `zecstack-area`. Grafana dashboards provide `Area` and `Region` filters along with an Areas summary table.
 
-The overview dashboard includes a world map with one marker per region: green when `ztreamer` is ready, orange when a regional alert is firing, and red when `ztreamer` is unready. To place regions on the map, set `location` (`latitude`, `longitude`) on the monitoring release or each entry in `monitoring.regions`. Map tiles are fetched by your browser from the internet.
+The overview dashboard includes a world map with one marker per region: green when `ztreamer` is ready, orange when a regional alert is firing, and red when `ztreamer` is unready. To place regions on the map, set `location` (`latitude`, `longitude`) on the monitoring release or each entry in `monitoring.regions`. Map tiles are fetched by your browser from the internet. To monitor Testnet releases in a separate namespace without mixing them into Mainnet panels or alerts, list them in `monitoring.testnetRegions`.
 
 <img src="docs/diagrams/monitoring.svg" alt="Private monitoring release scraping regional metrics and sending only alerts outside the cluster" width="900">
 
@@ -127,7 +127,7 @@ Install one release per region in a single namespace using the examples as start
 - [`examples/region-remote-node.yaml`](examples/region-remote-node.yaml): lightweight, index-only region backed by another region's Zakura node.
 - [`examples/monitoring.yaml`](examples/monitoring.yaml): monitoring-only release running Prometheus, Grafana, and Alertmanager across all regions, with six prebuilt dashboards (overview, wallet traffic, Zakura, ztreamer, PIR, and hosts & pods). Set `monitoring.cluster.enabled` to include host, container, and pod metrics (see [`values.yaml`](charts/zecstack/values.yaml)).
 
-Each region serves both its own regional hostname and a shared hostname (`hosts`), with GeoDNS resolving the shared hostname to the nearest region passing `/health`. Enable `failover.enabled` in each region so Traefik routes wallet gRPC locally when healthy and fails over to a ready `ztreamer` in another region when not. This requires Traefik's `providers.kubernetesCRD.allowExternalNameServices: true` (used by the failover health check) and `allowEmptyServices` (enabled by default in k3s) so `/health` returns `503` when the local `ztreamer` is unready. When failover is enabled, `ztreamer` also waits `failover.drainSeconds` (default `10`, via a native `preStop` sleep hook requiring Kubernetes 1.29+; set to `0` on Kubernetes 1.28) before receiving `SIGTERM` so Traefik can flip traffic to another region before shutdown. Enable `freshness.enabled` as well so `ztreamer` stays ready only while its gRPC health reports `SERVING` (served tip within `freshness.maxTipAge` and Zakura reachable).
+Each region serves both its own regional hostname and a shared hostname (`hosts`), with GeoDNS resolving the shared hostname to the nearest region passing `/health`. Enable `failover.enabled` in each region so Traefik routes wallet gRPC locally when healthy and fails over to a ready `ztreamer` in another region when not. This requires Traefik's `providers.kubernetesCRD.allowExternalNameServices: true` (used by the failover health check) and `allowEmptyServices` (enabled by default in k3s) so `/health` returns `503` when the local `ztreamer` is unready. When failover is enabled, `ztreamer` also waits `failover.drainSeconds` (default `10`, via a native `preStop` sleep hook requiring Kubernetes 1.29+; set to `0` on Kubernetes 1.28) before receiving `SIGTERM` so Traefik can flip traffic to another region before shutdown. `freshness.enabled` is on by default so `ztreamer` stays ready only while its gRPC health reports `SERVING` (served tip within `freshness.maxTipAge` and Zakura reachable).
 
 ### Index-only regions (shared Zakura node)
 
@@ -145,6 +145,6 @@ The shared node RPC endpoint runs without cookie authentication because Zakura g
 
 Setting `snapshot.enabled` runs an init container that restores a Zakura state archive into an empty node volume. Existing node data is never overwritten.
 
-- **Streamed restore (`snapshot.stream: true`, default):** Downloads the archive with `snapshot.connections` parallel HTTP range requests and extracts it in a single pass, verifying the SHA-256 checksum at the end. On a mismatch, the init container deletes staged data and fails. Peak disk usage is only the extracted node state, though an interrupted restore restarts from scratch. Use 6 to 12 connections against a fast CDN.
+- **Streamed restore (`snapshot.stream: true`, default):** Downloads the archive with `snapshot.connections` parallel HTTP range requests (default `6`) and extracts it in a single pass, verifying the SHA-256 checksum at the end. On a mismatch, the init container deletes staged data and fails. Peak disk usage is only the extracted node state, though an interrupted restore restarts from scratch. Use 6 to 12 connections against a fast CDN.
 - **Memory sizing:** Streamed restore buffers two 8 MiB ranges per connection. Measured peak RSS is 72 MiB at 1 connection, 152 MiB at 6, and 314 MiB at 16 (`MemoryTests` in [`tests/test_restore_snapshot.py`](tests/test_restore_snapshot.py)), and Kubernetes cgroup accounting also counts page cache for extracted files. When `snapshot.resources` is empty, the chart automatically requests `128 MiB + 16 MiB` per connection and sets `limits.memory` to that request plus `896 MiB`. If you configure `snapshot.resources` manually, keep `limits.memory` at least that large.
 - **Buffered restore (`snapshot.stream: false`):** Downloads the full archive first (resumable if interrupted), verifies the checksum, and then extracts it. Peak disk usage is the archive plus the extracted state.
