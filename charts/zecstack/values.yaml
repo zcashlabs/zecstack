@@ -4,10 +4,11 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# Opt-in on-demand post-quantum compact data (--pq-compact-support, ztreamer >= 0.4.4).
+# On-demand post-quantum compact data (--pq-compact-support, ztreamer >= 0.4.4).
 # Serves CompactTx.pqVin and CompactTx.pqVout in GetBlock, GetBlockRange, and
-# GetMempoolTx, and reports LightdInfo.pqCompactSupport = true.
-pqCompactSupport: false
+# GetMempoolTx, and reports LightdInfo.pqCompactSupport = true. Set to false to
+# disable or when running ztreamer < 0.4.4.
+pqCompactSupport: true
 
 # Mainnet or Testnet. Never change networks on an existing data volume.
 network: Mainnet
@@ -70,11 +71,12 @@ failover:
 # when the header time of its newest served block is older than maxTipAge, or
 # when it cannot reach the node. The readiness probe reads that health, so a
 # lagging tip removes ztreamer from its Services: /health fails and failover
-# starts. Needs a ztreamer with --max-tip-age (ztreamer commit caddeae or later).
+# starts. Needs a ztreamer with --max-tip-age (ztreamer commit caddeae or later);
+# set enabled: false for older images to fall back to a TCP readiness probe.
 # A StatefulSet does not roll an unready pod. To change settings while ztreamer
 # is not ready, apply Helm, then delete the pod.
 freshness:
-  enabled: false
+  enabled: true
   # Seconds. Zcash blocks come every 75 s on average.
   maxTipAge: 300
 
@@ -168,7 +170,7 @@ snapshot:
   stream: true
   # Parallel HTTP range requests. Use 6 to 12 for a fast CDN. stream: false
   # with more than one connection requires aria2c in the image.
-  connections: 1
+  connections: 6
   url: ""
   sha256: ""
   # Python 3.14 includes zstd support; no runtime package installation is needed.

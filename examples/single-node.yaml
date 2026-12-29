@@ -1,6 +1,6 @@
 # Copy to my-values.yaml and replace the deployment-specific values below.
 image:
-  ref: ghcr.io/zcashlabs/ztreamer:0.3.0@sha256:0fc2975a1debc0f78e705df03a66250541ac39f8bba4a6e68c989a57b4ecdbb9
+  ref: ghcr.io/zcashlabs/ztreamer:sha-6fe9172@sha256:92315e05280b1f834d0d0b57ab727cb406d4b43edf86263a725260b9dd5e214e
 host: lightwallet.example.com
 acme:
   email: you@example.com
